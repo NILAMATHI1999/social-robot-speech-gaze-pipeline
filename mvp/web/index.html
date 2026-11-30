@@ -2,159 +2,174 @@
 <html>
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=1280, user-scalable=no">  <!-- Pepper tablet: page width fixed to 1280 px -->
-<title>Robot Chat Monitor</title>
+<meta name="viewport" content="width=1280, user-scalable=no">  <!-- Pepper tablet 1280 x 800; same page on Unitree / Pudu screens -->
+<title>Robot</title>
 <style>
-  body   { margin: 0; font-family: sans-serif; background: #f4f6f8; color: #222; }
-  h1     { margin: 10px 24px 6px; font-size: 20px; }
-  #state { margin: 0 24px; padding: 12px; border-radius: 12px; color: white;
-           font-size: 34px; font-weight: bold; text-align: center; background: #888; }
-  .row   { display: flex; gap: 12px; margin: 12px 24px; }
-  .col   { flex: 1; display: flex; flex-direction: column; gap: 12px; }
-  .card  { flex: 1; background: white; border-radius: 12px; padding: 10px 16px; box-shadow: 0 1px 3px #0002; }
-  .small { flex: 0 0 auto; }
-  .label { font-size: 13px; color: #777; text-transform: uppercase; }
-  .big   { font-size: 26px; font-weight: bold; margin-top: 2px; }
-  #turns div { margin: 3px 0; font-size: 17px; }
-  #cam   { width: 480px; height: 360px; border-radius: 8px; background: #ddd; display: block; margin-top: 8px; }
-  .ctl   { margin-top: 12px; }
-  .ctl input  { font-size: 16px; padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; }
-  .ctl button { font-size: 16px; padding: 6px 14px; border: 0; border-radius: 6px; background: #2f6fd6; color: white; cursor: pointer; }
-  .ctl button.off { background: #888; }
-  #msg   { color: #2e9d4a; font-size: 14px; margin-top: 8px; }
+  /* Visitor screen: for the person in front of the robot. Big, calm, high contrast, nothing technical.
+     Developer view (camera, lips, times) is on /dev. */
+  html, body { margin: 0; height: 100%; }
+  body  { font-family: "Helvetica Neue", Arial, sans-serif; background: #f7f8fb; color: #1d2433;
+          display: flex; flex-direction: column; }
 
+  /* state bar: tells the visitor what to do now (professor: "I wait for the green light") */
+  #state { margin: 24px 32px 0; padding: 26px 32px; border-radius: 28px; color: #fff; background: #8a93a6;
+           font-size: 46px; font-weight: 700; display: flex; align-items: center; gap: 22px; transition: background .3s; }
+  #dot   { width: 30px; height: 30px; border-radius: 50%; background: #fff; flex: 0 0 auto; opacity: .9; }
+  .pulse #dot { animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0% { transform: scale(1); opacity: .9 } 50% { transform: scale(1.35); opacity: .45 } 100% { transform: scale(1); opacity: .9 } }
+
+  /* middle: who + what the robot just said */
+  #main  { flex: 1; display: flex; gap: 32px; margin: 24px 32px; min-height: 0; }
+  #who   { flex: 0 0 300px; background: #fff; border-radius: 28px; box-shadow: 0 2px 10px #0001;
+           display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; }
+  #avatar svg { width: 170px; height: 170px; }
+  #hello { font-size: 36px; font-weight: 700; margin-top: 18px; }
+  #sub   { font-size: 20px; color: #6b7487; margin-top: 8px; }
+  #talk  { flex: 1; background: #fff; border-radius: 28px; box-shadow: 0 2px 10px #0001; padding: 30px 36px;
+           display: flex; flex-direction: column; justify-content: center; min-width: 0; }
+  #robot { font-size: 38px; line-height: 1.3; font-weight: 600; }
+  #you   { font-size: 24px; color: #6b7487; margin-top: 20px; }
+  #hints { font-size: 20px; color: #8a93a6; margin-top: 22px; }
+
+  /* question panel: only when the robot asks something */
+  #ask   { display: none; margin: 0 32px 20px; padding: 22px 30px; border-radius: 28px; background: #e9f0ff; }
+  #askq  { font-size: 28px; font-weight: 600; margin-bottom: 16px; }
+  #askinfo { font-size: 19px; color: #4b5568; margin: -8px 0 16px; }
+  .btn   { font-size: 32px; font-weight: 700; padding: 18px 54px; border: 0; border-radius: 22px; color: #fff;
+           margin-right: 18px; cursor: pointer; }
+  .yes   { background: #23a455; }
+  .no    { background: #e04848; }
+  .soft  { background: #4a6cf7; }
+  #nameinput { font-size: 30px; padding: 14px 18px; border: 2px solid #b9c3d6; border-radius: 18px; width: 340px; margin-right: 18px; }
+
+  /* footer: honest camera note + forget me */
+  #foot  { display: flex; justify-content: space-between; align-items: center; margin: 0 32px 18px; font-size: 18px; color: #6b7487; }
+  #forget { display: none; font-size: 20px; padding: 10px 22px; border: 2px solid #e04848; border-radius: 16px;
+            background: #fff; color: #e04848; cursor: pointer; }
 </style>
 </head>
 <body>
-<h1>Robot Chat Monitor</h1>
-<div id="state">...</div>
-<div class="row">
-  <div class="card" style="flex: 0 0 auto">
-    <div class="label">Camera (green box = looking at the robot, orange = looking away)</div>
-    <img id="cam" alt="">
+<!-- hidden corner for the developer: tap 3 times (or press "d") -> /dev; visitors see nothing -->
+<div id="devcorner" style="position:fixed; top:0; right:0; width:90px; height:90px; z-index:10;"></div>
+<div id="state"><div id="dot"></div><span id="statetext">Hello!</span></div>
+
+<div id="main">
+  <div id="who">
+    <div id="avatar"></div>
+    <div id="hello">Hello!</div>
+    <div id="sub">Look at me to start</div>
   </div>
-  <div class="col">
-  <div class="row" style="margin: 0">
-    <div class="card small" style="flex: 1">
-      <div class="label">Partner</div>
-      <div class="big" id="looking">-</div>
-      <div id="seen"></div>
-    </div>
-    <div class="card small" style="flex: 1">
-      <div class="label">Lip check - last sentence</div>
-      <div class="big" id="lips">-</div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="label">Controls</div>
-    <div class="ctl">
-      <input id="typed" size="22" placeholder="type instead of speaking">
-      <button onclick="send('type', val('typed'), 'typed')">Send</button>
-    </div>
-    <div class="ctl">
-      <button id="mute" onclick="send('mute', null)">Mute robot</button>
-    </div>
-    <div class="ctl">
-      Not engaged after <input id="ne" size="3"> s
-      <button onclick="send('not_engaged', val('ne'))">Set</button>
-    </div>
-    <div class="ctl">
-      <input id="note" size="22" placeholder="test note (what happened)">
-      <button onclick="send('note', 'pass | ' + val('note'), 'note')">Pass</button>
-      <button onclick="send('note', 'fail | ' + val('note'), 'note')" style="background:#d33">Fail</button>
-    </div>
-    <div id="msg"></div>
-  </div>
+  <div id="talk">
+    <div id="robot">Hi! Just look at me and talk to me.</div>
+    <div id="you"></div>
+    <div id="hints">Try: “Tell me about the lab” · “Let's play a quiz” · “What can you do?”</div>
   </div>
 </div>
-<div class="row">
-  <div class="card">
-    <div class="label">Conversation (last 5 turns)</div>
-    <div id="turns"></div>
+
+<div id="ask">
+  <div id="askq"></div>
+  <div id="askinfo"></div>
+  <div id="askyn">
+    <button class="btn yes" onclick="send('answer', 'yes')">Yes</button>
+    <button class="btn no" onclick="send('answer', 'no')">No</button>
+  </div>
+  <div id="askname">
+    <input id="nameinput" placeholder="type your name">
+    <button class="btn soft" onclick="send('name_set', val('nameinput'), 'nameinput')">Use this name</button>
+    <button class="btn yes" id="nameok" onclick="send('name_ok', null)">Correct</button>
   </div>
 </div>
-<div class="row" id="times"></div>
+
+<div id="foot">
+  <span>&#9679; Camera on &ndash; nothing is recorded. Saved only if you say yes.</span>
+  <button id="forget" onclick="send('forget', null)">Forget me</button>
+</div>
 
 <script>
 function val(id) { return document.getElementById(id).value; }
+function el(id) { return document.getElementById(id); }
 
-// a button was pressed: send {"cmd": ..., "value": ...} to chat_demo (/cmd); clear the text box if given
+// button pressed: send {"cmd": ..., "value": ...} to chat_demo (/cmd), same as speaking the answer
 function send(cmd, value, clearId) {
   var req = new XMLHttpRequest();
   req.open("POST", "/cmd");
   req.setRequestHeader("Content-Type", "application/json");
-  req.onload = function () {
-    document.getElementById("msg").textContent = "sent: " + cmd + (value ? " (" + value + ")" : "");
-    if (clearId) { document.getElementById(clearId).value = ""; }
-  };
-  req.onerror = function () { document.getElementById("msg").textContent = "not sent (chat_demo running?)"; };
+  req.onload = function () { if (clearId) { el(clearId).value = ""; } };
   req.send(JSON.stringify({cmd: cmd, value: value}));
 }
-var neFilled = false;
 
-// colour + text per state. Green = "speak now" (professor: "I wait for the green light")
-var LOOK = {WAITING:   ["#888888", "WAITING - look at the robot"],
-            LISTENING: ["#2e9d4a", "LISTENING - speak now"],
-            THINKING:  ["#d9a400", "THINKING"],
-            SPEAKING:  ["#2f6fd6", "ROBOT SPEAKING"]};
+// what the visitor should do in each state (colour, text, pulsing dot)
+var STATE = {WAITING:   ["#8a93a6", "Look at me to start", false],
+             LISTENING: ["#23a455", "I'm listening – speak now", true],
+             THINKING:  ["#e0a400", "Let me think…", true],
+             SPEAKING:  ["#4a6cf7", "Speaking…", false]};
+
+function lastOf(turns, who) {
+  for (var i = turns.length - 1; i >= 0; i--) { if (turns[i][0] === who) { return turns[i][1]; } }
+  return "";
+}
 
 function update() {
-  // ask chat_demo for the latest status (old-style request: also works in Pepper's old tablet browser)
+  // old-style request: also works in Pepper's old tablet browser
   var req = new XMLHttpRequest();
   req.open("GET", "/status");
   req.onload = function () {
     var s = JSON.parse(req.responseText);
-    var box = document.getElementById("state");
-    var look = LOOK[s.state] || ["#888888", s.state];
-    box.style.background = look[0];
-    box.textContent = look[1];
-    // (direction "partner / NOT partner" removed 16 Nov: wrong since the camera was moved)
 
-    // lip check (Light-ASD): % of the sentence the partner's lips were speaking; >= 50 % = partner (rule B)
-    var lp = document.getElementById("lips");
-    if (s.lips === undefined || s.lips === null) { lp.textContent = "no data"; lp.style.color = "#888"; }
-    else { lp.textContent = s.lips + " % speaking"; lp.style.color = s.lips >= 50 ? "#2e9d4a" : "#d33"; }
+    var st = STATE[s.state] || ["#8a93a6", s.state, false];
+    el("state").style.background = st[0];
+    el("statetext").textContent = st[1];
+    el("state").className = st[2] ? "pulse" : "";
 
-    // conversation: one line per turn
-    var html = "";
-    for (var i = 0; i < s.turns.length; i++) {
-      var grey = s.turns[i][0] === "ignored" ? " style='color:#999'" : "";   // ignored = not from the partner
-      html += "<div" + grey + "><b>" + s.turns[i][0] + ":</b> " + s.turns[i][1] + "</div>";
-    }
-    document.getElementById("turns").innerHTML = html;
+    // who: avatar (coloured letter, no photo) + greeting by name for saved people
+    var p = s.person || {};
+    var known = p.mode === "known" && p.name;
+    el("avatar").innerHTML = s.avatar || "";
+    el("hello").textContent = known ? "Hi " + p.name + "!" : "Hello!";
+    el("sub").textContent = known ? "Nice to see you again" : (s.state === "WAITING" ? "Look at me to start" : "Nice to meet you");
+    el("forget").style.display = known ? "inline-block" : "none";
 
-    // time tiles: one card per value (whisper, llm, piper, total)
-    var t = "";
-    for (var k in s.times) {
-      t += "<div class='card'><div class='label'>" + k + "</div><div class='big'>" + s.times[k] + " s</div></div>";
-    }
-    document.getElementById("times").innerHTML = t;
+    // subtitles: what the robot said last, and what it understood from the visitor
+    var turns = s.turns || [];
+    var robot = lastOf(turns, "robot");
+    el("robot").textContent = robot || (s.state === "WAITING" ? "Hi! Just look at me and talk to me." : "");
+    var you = lastOf(turns, "you");
+    el("you").textContent = you ? "You: “" + you + "”" : "";
 
-    // partner box: is the person looking now? (look seen in the last 1.5 s; gaze gives only ~1.7 frames/s on the laptop CPU)
-    var lk = document.getElementById("looking");
-    if (s.look_ago !== null && s.look_ago < 1.5)      { lk.textContent = "looking";      lk.style.color = "#2e9d4a"; }
-    else if (s.face_ago !== null && s.face_ago < 1.5) { lk.textContent = "looking away"; lk.style.color = "#e08a00"; }
-    else                                              { lk.textContent = "no face";      lk.style.color = "#888"; }
-    document.getElementById("seen").textContent =
-        "face seen " + s.face_ago + " s ago | look " + s.look_ago + " s ago";
-
-    // controls: mute button shows the current state; "not engaged" box filled once with the current value
-    var mb = document.getElementById("mute");
-    mb.textContent = s.mute ? "Unmute robot (muted now)" : "Mute robot";
-    mb.className = s.mute ? "off" : "";
-    if (!neFilled && s.not_engaged_s) { document.getElementById("ne").value = s.not_engaged_s; neFilled = true; }
-
-    // camera image: load the new one in the background, then swap (no flicker)
-    var next = new Image();
-    next.onload = function () { document.getElementById("cam").src = next.src; };
-    next.src = "/camera.jpg?t=" + new Date().getTime();
-
+    // questions with big buttons
+    var q = "", info = "";
+    var yn = s.consent === "asked" || s.renew === "asked";
+    var nm = s.consent === "name" || s.consent === "confirm";
+    if (s.consent === "asked") { q = "May I remember your face and name for next time?";
+                                 info = "Only numbers, no photo, kept 30 days. Say “forget me” or tap Forget me at any time."; }
+    else if (s.renew === "asked") { q = "Shall I keep remembering you for another 30 days?"; }
+    else if (s.consent === "name") { q = "What's your name?"; info = "Say it, or type it here:"; }
+    else if (s.consent === "confirm") { q = "Is your name spelled right?  " + (s.name_check || "");
+                                        info = "Tap Correct, or type the right spelling."; }
+    el("ask").style.display = (yn || nm) ? "block" : "none";
+    el("hints").style.display = (yn || nm) ? "none" : "block";   // hints hidden while the robot asks something
+    el("askq").textContent = q;
+    el("askinfo").textContent = info;
+    el("askyn").style.display = yn ? "block" : "none";
+    el("askname").style.display = nm ? "block" : "none";
+    el("nameok").style.display = s.consent === "confirm" ? "inline-block" : "none";
   };
-  req.onerror = function () {
-    document.getElementById("state").textContent = "chat_demo not running";
-  };
+  req.onerror = function () { el("statetext").textContent = "Robot is starting…"; };
   req.send();
 }
+// developer screen: 3 taps on the hidden top-right corner within 2 s, or the key "d" on the laptop
+var taps = [];
+el("devcorner").onclick = function () {
+  var now = new Date().getTime();
+  taps.push(now);
+  while (taps.length && now - taps[0] > 2000) { taps.shift(); }
+  if (taps.length >= 3) { location.href = "/dev"; }
+};
+document.onkeydown = function (e) {
+  var t = (e.target && e.target.tagName) || "";
+  if ((e.key === "d" || e.keyCode === 68) && t !== "INPUT") { location.href = "/dev"; }
+};
+
 setInterval(update, 300);   // 3 times per second
 update();
 </script>

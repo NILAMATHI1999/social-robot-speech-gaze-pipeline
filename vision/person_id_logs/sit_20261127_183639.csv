@@ -1,0 +1,43 @@
+round,step,text,check,ids_seen,scores,result
+1,1,Sit comfortably and look at the camera.,new_p,P1,-1.00-0.98,PASS
+1,2,"Keep looking. I save you now, as if you said yes, remember me.",k,K1,0.94-0.98,PASS
+1,3,Lean back in your chair and look at the camera.,k,K1,0.89-0.98,PASS
+1,4,Lean forward a little and look at the camera.,k,K1,0.91-0.98,PASS
+1,5,Turn your head fully to the side and hold it.,no_new_side,K1,0.95-0.95,PASS
+1,6,"Look at the camera, then cover your face with one hand and hold it.",no_new_cover,K1,0.95-0.95,PASS
+1,7,Take your hand away and look at the camera.,k,K1,0.89-0.95,PASS
+1,8,Stand up and step out of the picture.,nobody,K1,0.89-0.95,-
+1,9,Sit down again and look at the camera.,k,K1,0.78-0.80,PASS
+1,10,Step out of the picture. I restart the program.,nobody,K1,0.80-0.94,-
+1,11,Sit down again and look at the camera.,k_known,K1,0.57-0.95,PASS
+1,12,"Keep looking. I forget you now, as if you said forget me.",new_p_after_forget,P1,-1.00-0.97,PASS
+1,13,Step out of the picture. I restart the program again.,nobody,P1,0.97-0.97,-
+1,14,Sit down again and look at the camera.,not_k,P1,-1.00-0.97,PASS
+2,1,Sit comfortably and look at the camera.,new_p,P1,-1.00-0.94,PASS
+2,2,"Keep looking. I save you now, as if you said yes, remember me.",k,K1,0.94-0.97,PASS
+2,3,Lean back in your chair and look at the camera.,k,K1,0.93-0.97,PASS
+2,4,Lean forward a little and look at the camera.,k,K1,0.92-0.98,PASS
+2,5,Turn your head fully to the side and hold it.,no_new_side,K1,0.98-0.98,PASS
+2,6,"Look at the camera, then cover your face with one hand and hold it.",no_new_cover,K1,0.59-0.98,PASS
+2,7,Take your hand away and look at the camera.,k,K1,0.91-0.92,PASS
+2,8,Stand up and step out of the picture.,nobody,K1,0.92-0.96,-
+2,9,Sit down again and look at the camera.,k,K1,0.69-0.92,PASS
+2,10,Step out of the picture. I restart the program.,nobody,K1,0.92-0.92,-
+2,11,Sit down again and look at the camera.,k_known,K1,0.81-0.90,PASS
+2,12,"Keep looking. I forget you now, as if you said forget me.",new_p_after_forget,P1,-1.00-0.97,PASS
+2,13,Step out of the picture. I restart the program again.,nobody,P1,0.97-0.97,-
+2,14,Sit down again and look at the camera.,not_k,P1,-1.00-0.96,PASS
+3,1,Sit comfortably and look at the camera.,new_p,P1,-1.00-0.97,PASS
+3,2,"Keep looking. I save you now, as if you said yes, remember me.",k,K1,0.95-0.97,PASS
+3,3,Lean back in your chair and look at the camera.,k,K1,0.95-0.97,PASS
+3,4,Lean forward a little and look at the camera.,k,K1,0.95-0.95,PASS
+3,5,Turn your head fully to the side and hold it.,no_new_side,K1,0.95-0.95,PASS
+3,6,"Look at the camera, then cover your face with one hand and hold it.",no_new_cover,K1,0.95-0.95,PASS
+3,7,Take your hand away and look at the camera.,k,K1,0.90-0.95,PASS
+3,8,Stand up and step out of the picture.,nobody,K1,0.92-0.92,-
+3,9,Sit down again and look at the camera.,k,K1,0.64-0.94,PASS
+3,10,Step out of the picture. I restart the program.,nobody,K1,0.94-0.94,-
+3,11,Sit down again and look at the camera.,k_known,K1,0.42-0.70,PASS
+3,12,"Keep looking. I forget you now, as if you said forget me.",new_p_after_forget,P1,-1.00-0.96,PASS
+3,13,Step out of the picture. I restart the program again.,nobody,P1,0.96-0.96,-
+3,14,Sit down again and look at the camera.,not_k,P1,-1.00-0.95,PASS

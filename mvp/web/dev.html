@@ -1,0 +1,381 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, user-scalable=no">  <!-- Pepper tablet: page width fixed to 1280 px -->
+<title>Robot Chat Monitor (developer)</title>
+<style>
+  body   { margin: 0; font-family: sans-serif; background: #f4f6f8; color: #222; }
+  h1     { margin: 10px 24px 6px; font-size: 20px; }
+  #state { margin: 0 24px; padding: 12px; border-radius: 12px; color: white;
+           font-size: 34px; font-weight: bold; text-align: center; background: #888; }
+  .row   { display: flex; gap: 12px; margin: 12px 24px; }
+  .col   { flex: 1; display: flex; flex-direction: column; gap: 12px; }
+  .card  { flex: 1; background: white; border-radius: 12px; padding: 10px 16px; box-shadow: 0 1px 3px #0002; }
+  .small { flex: 0 0 auto; }
+  .label { font-size: 13px; color: #777; text-transform: uppercase; }
+  .big   { font-size: 26px; font-weight: bold; margin-top: 2px; }
+  #turns div { margin: 3px 0; font-size: 17px; }
+  #cam   { width: 480px; height: 360px; border-radius: 8px; background: #ddd; display: block; margin-top: 8px; }
+  .ctl   { margin-top: 12px; }
+  .ctl input  { font-size: 16px; padding: 6px 8px; border: 1px solid #bbb; border-radius: 6px; }
+  .ctl button { font-size: 16px; padding: 6px 14px; border: 0; border-radius: 6px; background: #2f6fd6; color: white; cursor: pointer; }
+  .ctl button.off { background: #888; }
+  #msg   { color: #2e9d4a; font-size: 14px; margin-top: 8px; }
+  /* Person ID (G2): avatar + name, consent question, name spelling, forget me */
+  #who   { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
+  #who .name { font-size: 24px; font-weight: bold; }
+  #who .mode { font-size: 14px; color: #777; }
+  #ask   { display: none; margin-top: 10px; padding: 10px; border-radius: 10px; background: #eef4ff; }
+  #ask .q { font-size: 18px; margin-bottom: 8px; }
+  #ask button { font-size: 20px; padding: 10px 26px; border: 0; border-radius: 8px; color: white; cursor: pointer; margin-right: 8px; }
+  #ask input  { font-size: 20px; padding: 8px; border: 1px solid #bbb; border-radius: 6px; width: 220px; }
+  .yes   { background: #2e9d4a; }
+  .no    { background: #d33; }
+  #forget { display: none; margin-top: 10px; font-size: 15px; padding: 6px 14px; border: 1px solid #d33;
+            border-radius: 6px; background: white; color: #d33; cursor: pointer; }
+
+  /* Decision flow (30 Nov 2026): every block answers one yes/no question -> green = yes, red = no.
+     A new sentence / greeting makes the decision travel block by block (outline pulse = "decision is here now"). */
+  #flowcard { margin: 12px 24px; }
+  .fl-legend span { display: inline-block; margin-right: 16px; font-size: 13px; color: #777; }
+  .fl-legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 6px; vertical-align: -1px; }
+  .fl-lane { display: flex; align-items: stretch; gap: 6px; margin-top: 10px; }
+  .fl-lanename { width: 86px; flex: 0 0 auto; font-size: 12px; color: #777; padding-top: 12px; text-transform: uppercase; }
+  .fl-b { flex: 1; min-width: 0; background: #fafbfc; border: 2px solid #d5d9e0; border-radius: 12px; padding: 8px 10px;
+          position: relative; transition: border-color .3s, background .3s, opacity .3s; }
+  .fl-b .q    { font-size: 12px; color: #777; }
+  .fl-b .n    { font-size: 14px; font-weight: bold; }
+  .fl-b .v    { font-size: 16px; font-weight: bold; margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fl-b .r    { font-size: 11px; color: #888; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .fl-b .ms   { position: absolute; top: 6px; right: 8px; font-size: 11px; color: #888; }
+  .fl-yes  { border-color: #2e9d4a; background: #e8f6ec; }
+  .fl-no   { border-color: #d33; background: #fdeaea; }
+  .fl-skip { opacity: .35; }
+  .fl-now  { animation: flnow .8s ease-in-out 2; }
+  @keyframes flnow { 50% { box-shadow: 0 0 0 4px #2f6fd6aa; } }
+  .fl-a    { flex: 0 0 14px; align-self: center; color: #c5cad3; font-size: 20px; font-weight: bold; text-align: center; transition: color .3s; }
+  .fl-a.ay { color: #2e9d4a; }
+  .fl-a.an { color: #d33; }
+  .fl-merge { margin: 8px 0 0 92px; font-size: 12px; color: #888; }
+  #fl-bottom { display: flex; gap: 12px; margin-top: 12px; }
+  #fl-why  { flex: 1.3; }
+  #fl-why div { font-size: 16px; line-height: 1.5; }
+  #fl-why .ty { color: #2e9d4a; }
+  #fl-why .tn { color: #d33; }
+  #fl-hist { margin-top: 8px; border-top: 1px solid #e3e6ea; padding-top: 6px; font-size: 13px; color: #888; line-height: 1.6; }
+  #fl-json { flex: 1; font-family: monospace; font-size: 12px; white-space: pre; color: #445; background: #f4f6f8;
+             border-radius: 8px; padding: 8px; max-height: 260px; overflow: auto; }
+
+</style>
+</head>
+<body>
+<h1>Robot Chat Monitor (developer view) &nbsp; <a href="/" style="font-size:16px; font-weight:normal; color:#2f6fd6;">&larr; Visitor screen</a></h1>
+<div id="state">...</div>
+<div class="row">
+  <div class="card" style="flex: 0 0 auto">
+    <div class="label">Camera (green box = looking at the robot, orange = looking away)</div>
+    <img id="cam" alt="">
+  </div>
+  <div class="col">
+  <div class="row" style="margin: 0">
+    <div class="card small" style="flex: 1">
+      <div class="label">Partner</div>
+      <div class="big" id="looking">-</div>
+      <div id="seen"></div>
+      <div id="who"><span id="avatar"></span><div><div class="name" id="pname">-</div><div class="mode" id="pmode"></div></div></div>
+      <button id="forget" onclick="send('forget', null)">Forget me (delete my name and face numbers)</button>
+      <div id="ask">
+        <div class="q" id="askq"></div>
+        <div id="askyn">
+          <button class="yes" onclick="send('answer', 'yes')">Yes</button>
+          <button class="no" onclick="send('answer', 'no')">No</button>
+        </div>
+        <div id="askname">
+          <input id="nameinput" placeholder="your name">
+          <button class="yes" onclick="send('name_ok', null)">Correct</button>
+          <button class="no" onclick="send('name_set', val('nameinput'), 'nameinput')">Use typed name</button>
+        </div>
+      </div>
+    </div>
+    <div class="card small" style="flex: 1">
+      <div class="label">Lip check - last sentence</div>
+      <div class="big" id="lips">-</div>
+    </div>
+  </div>
+  <div id="msg"></div>
+  </div>
+</div>
+<div class="row">
+  <div class="card">
+    <div class="label">Conversation (last 5 turns)</div>
+    <div id="turns"></div>
+  </div>
+</div>
+<div class="row" id="times"></div>
+
+<div class="card" id="flowcard">
+  <div class="label">Decision flow – why did the robot decide? (new sentence / greeting: watch it move block by block)</div>
+  <div class="fl-legend" style="margin-top:6px">
+    <span><i style="background:#2e9d4a"></i>yes / passed</span><span><i style="background:#d33"></i>no / stopped here</span>
+    <span><i style="background:#d5d9e0"></i>not reached / needs data</span><span><i style="background:#d5d9e0;opacity:.35"></i>skipped</span>
+    <span><i style="background:transparent;box-shadow:0 0 0 2px #2f6fd6"></i>decision is here now</span>
+  </div>
+  <div class="fl-lane"><div class="fl-lanename">Camera</div>
+    <div class="fl-b" id="f_people"><div class="ms"></div><div class="q">Someone there?</div><div class="n">1 People</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_track"><div class="ms"></div><div class="q">Same person?</div><div class="n">2 Tracker</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_gaze"><div class="ms"></div><div class="q">Looking at me?</div><div class="n">3 Gaze</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_trigger"><div class="ms"></div><div class="q">Start talking?</div><div class="n">4 Trigger</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_pid"><div class="ms"></div><div class="q">Do I know them?</div><div class="n">5 Person ID</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_live"><div class="ms"></div><div class="q">Real person?</div><div class="n">6 Liveness</div><div class="v"></div><div class="r"></div></div>
+  </div>
+  <div class="fl-lane"><div class="fl-lanename">Microphone</div>
+    <div class="fl-b" id="f_vad"><div class="ms"></div><div class="q">Someone speaking?</div><div class="n">7 Voice detect</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_lips"><div class="ms"></div><div class="q">Partner's lips moving?</div><div class="n">8 Lips</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_partner"><div class="ms"></div><div class="q">Is it the partner?</div><div class="n">9 Partner</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_whisper"><div class="ms"></div><div class="q">Words understood?</div><div class="n">10 Whisper</div><div class="v"></div><div class="r"></div></div>
+  </div>
+  <div class="fl-merge">camera (3, 5, 6) + microphone (8) meet at 9 → only the partner's words go on ↓</div>
+  <div class="fl-lane"><div class="fl-lanename">Answer</div>
+    <div class="fl-b" id="f_understand"><div class="ms"></div><div class="q">What to do?</div><div class="n">11 Understand</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_llm"><div class="ms"></div><div class="q">LLM needed?</div><div class="n">12 LLM</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_voice"><div class="ms"></div><div class="q">Robot speaks?</div><div class="n">13 Voice</div><div class="v"></div><div class="r"></div></div><div class="fl-a">›</div>
+    <div class="fl-b" id="f_memory"><div class="ms"></div><div class="q">Memory open?</div><div class="n">14 Memory</div><div class="v"></div><div class="r"></div></div>
+  </div>
+  <div id="fl-bottom">
+    <div class="card" id="fl-why"><div class="label">Why – last event, step by step</div><div id="fl-whylist"></div><div id="fl-hist"></div></div>
+    <div class="card" style="flex:1"><div class="label">JSON from /status (avatar left out)</div><div id="fl-json"></div></div>
+  </div>
+</div>
+
+<script>
+function val(id) { return document.getElementById(id).value; }
+
+// a button was pressed: send {"cmd": ..., "value": ...} to chat_demo (/cmd); clear the text box if given
+function send(cmd, value, clearId) {
+  var req = new XMLHttpRequest();
+  req.open("POST", "/cmd");
+  req.setRequestHeader("Content-Type", "application/json");
+  req.onload = function () {
+    document.getElementById("msg").textContent = "sent: " + cmd + (value ? " (" + value + ")" : "");
+    if (clearId) { document.getElementById(clearId).value = ""; }
+  };
+  req.onerror = function () { document.getElementById("msg").textContent = "not sent (chat_demo running?)"; };
+  req.send(JSON.stringify({cmd: cmd, value: value}));
+}
+
+// colour + text per state. Green = "speak now" (professor: "I wait for the green light")
+var LOOK = {WAITING:   ["#888888", "WAITING - look at the robot"],
+            LISTENING: ["#2e9d4a", "LISTENING - speak now"],
+            THINKING:  ["#d9a400", "THINKING"],
+            SPEAKING:  ["#2f6fd6", "ROBOT SPEAKING"]};
+
+function update() {
+  // ask chat_demo for the latest status (old-style request: also works in Pepper's old tablet browser)
+  var req = new XMLHttpRequest();
+  req.open("GET", "/status");
+  req.onload = function () {
+    var s = JSON.parse(req.responseText);
+    var box = document.getElementById("state");
+    var look = LOOK[s.state] || ["#888888", s.state];
+    box.style.background = look[0];
+    box.textContent = look[1];
+    // (direction "partner / NOT partner" removed 16 Nov: wrong since the camera was moved)
+
+    // lip check (Light-ASD): % of the sentence the partner's lips were speaking; >= 50 % = partner (rule B)
+    var lp = document.getElementById("lips");
+    if (s.lips === undefined || s.lips === null) { lp.textContent = "no data"; lp.style.color = "#888"; }
+    else { lp.textContent = s.lips + " % speaking"; lp.style.color = s.lips >= 50 ? "#2e9d4a" : "#d33"; }
+
+    // conversation: one line per turn
+    var html = "";
+    for (var i = 0; i < s.turns.length; i++) {
+      var grey = s.turns[i][0] === "ignored" ? " style='color:#999'" : "";   // ignored = not from the partner
+      html += "<div" + grey + "><b>" + s.turns[i][0] + ":</b> " + s.turns[i][1] + "</div>";
+    }
+    document.getElementById("turns").innerHTML = html;
+
+    // time tiles: one card per value (whisper, llm, piper, total)
+    var t = "";
+    for (var k in s.times) {
+      t += "<div class='card'><div class='label'>" + k + "</div><div class='big'>" + s.times[k] + " s</div></div>";
+    }
+    document.getElementById("times").innerHTML = t;
+
+    // partner box: is the person looking now? (look seen in the last 1.5 s; gaze gives only ~1.7 frames/s on the laptop CPU)
+    var lk = document.getElementById("looking");
+    if (s.look_ago !== null && s.look_ago < 1.5)      { lk.textContent = "looking";      lk.style.color = "#2e9d4a"; }
+    else if (s.face_ago !== null && s.face_ago < 1.5) { lk.textContent = "looking away"; lk.style.color = "#e08a00"; }
+    else                                              { lk.textContent = "no face";      lk.style.color = "#888"; }
+    document.getElementById("seen").textContent =
+        "face seen " + s.face_ago + " s ago | look " + s.look_ago + " s ago";
+
+    // Person ID: avatar (coloured letter, no photo), name, known / visitor
+    var p = s.person || {};
+    document.getElementById("avatar").innerHTML = s.avatar || "";
+    document.getElementById("pname").textContent = p.mode === "known" && p.name ? p.name : (p.mode ? "Visitor" : "-");
+    document.getElementById("pmode").textContent =
+        p.mode === "known" ? "remembered (saved with consent)" : (p.mode ? "not remembered" : "");
+    document.getElementById("forget").style.display = p.mode === "known" ? "inline-block" : "none";
+
+    // questions with buttons: consent / renewal = Yes-No; name check = spelling + Correct / Change
+    var ask = document.getElementById("ask"), q = "";
+    var yn = s.consent === "asked" || s.renew === "asked";
+    var nm = s.consent === "name" || s.consent === "confirm";
+    if (s.consent === "asked") { q = "May I remember your face and name for next time? (numbers only, no photo, 30 days; you can say 'forget me' at any time)"; }
+    else if (s.renew === "asked") { q = "Keep remembering you for another 30 days?"; }
+    else if (s.consent === "name") { q = "What's your name? Say it, or type it:"; }
+    else if (s.consent === "confirm") { q = "Is this spelled right?  " + (s.name_check || ""); }
+    ask.style.display = (yn || nm) ? "block" : "none";
+    document.getElementById("askq").textContent = q;
+    document.getElementById("askyn").style.display = yn ? "block" : "none";
+    document.getElementById("askname").style.display = nm ? "block" : "none";
+    document.querySelector("#askname .yes").style.display = s.consent === "confirm" ? "inline-block" : "none";
+
+    // camera image: load the new one in the background, then swap (no flicker)
+    var next = new Image();
+    next.onload = function () { document.getElementById("cam").src = next.src; };
+    next.src = "/camera.jpg?t=" + new Date().getTime();
+
+    flowUpdate(s);                 // decision flow at the bottom
+  };
+  req.onerror = function () {
+    document.getElementById("state").textContent = "chat_demo not running";
+  };
+  req.send();
+}
+// ---------------- decision flow ----------------
+// Built only from what /status sends today. Blocks marked "needs data" (tracker, exact score, command) need
+// extra values from chat_demo / people_gaze later. Every block answers one question: "y" = yes, "n" = no, "s" = skipped, "" = no data.
+var FL_IDS = ["people","track","gaze","trigger","pid","live","vad","lips","partner","whisper","understand","llm","voice","memory"];
+var FL_Q = {people:"Someone there?", track:"Same person?", gaze:"Looking at me?", trigger:"Start talking?", pid:"Do I know them?",
+            live:"Real person?", vad:"Someone speaking?", lips:"Partner's lips moving?", partner:"Is it the partner?",
+            whisper:"Words understood?", understand:"What to do?", llm:"LLM needed?", voice:"Robot speaks?", memory:"Memory open?"};
+var FL_SENTENCE = ["vad","lips","partner","whisper","understand","llm","voice"];
+var FL_GREET = ["people","gaze","trigger","pid","live","memory","voice"];
+var FL_END = ["people","gaze","trigger","memory"];
+var FL_STEP = 450;                  // ms per block while the decision travels
+var fl = {prev: null, busy: false, hist: []};
+
+function fel(id) { return document.getElementById(id); }
+
+// last thing the visitor said (or that was ignored): ["you"|"ignored", text], and the robot's last line
+function flLast(turns, kinds) {
+  for (var i = (turns || []).length - 1; i >= 0; i--) { if (kinds.indexOf(turns[i][0]) >= 0) { return turns[i]; } }
+  return null;
+}
+
+// /status -> {block: [answer, value, rule, time]}
+function flBlocks(s) {
+  var b = {}, p = s.person || {}, t = s.times || {};
+  var said = flLast(s.turns, ["you", "ignored"]), robot = flLast(s.turns, ["robot"]);
+  var face = s.face_ago !== null && s.face_ago !== undefined && s.face_ago < 1.5;
+  var look = s.look_ago !== null && s.look_ago !== undefined && s.look_ago < 1.5;
+  b.people  = face ? ["y", "face seen", ""] : ["n", "no face" + (s.face_ago ? " (" + s.face_ago + " s)" : ""), "partner gone after 5 s"];
+  b.track   = ["", "needs data", "track IDs: add to /status later"];
+  b.gaze    = look ? ["y", "LOOK", "within the gaze limit"] : (face ? ["n", "AWAY", ""] : ["n", "no face", ""]);
+  b.trigger = s.state === "WAITING" ? ["", "waiting", "3 LOOKs in a row + face on a head"] : ["y", "conversation on", "3 LOOKs in a row"];
+  if (p.mode === "known")           { b.pid = ["y", (p.id || "") + " " + (p.name || ""), "known ≥ 0.40"]; }
+  else if (p.mode === "unverified") { b.pid = ["y", (p.id || "") + " " + (p.name || ""), "known, memory locked"]; }
+  else if (p.mode === "visitor")    { b.pid = ["n", "visitor" + (p.id ? " " + p.id : ""), "not saved"]; }
+  else                              { b.pid = ["", "—", "known ≥ 0.40 · ask ≥ 0.30"]; }
+  b.live = p.mode === "known" ? ["y", "real person", "blink or 2 lip sentences"]
+         : p.mode === "unverified" ? ["n", "not yet", "needs a blink or 2 lip sentences"] : ["", "—", "only for saved people"];
+  b.memory = p.mode === "known" ? ["y", "open", "after the liveness check"]
+           : p.mode === "unverified" ? ["n", "locked", "until the liveness check"] : ["n", "none", "visitor: nothing saved"];
+  // sentence blocks
+  if (!said) {
+    ["vad","lips","partner","whisper","understand","llm"].forEach(function (k) { b[k] = ["", "—", ""]; });
+  } else {
+    var ignored = said[0] === "ignored", text = said[1] || "";
+    b.vad = ["y", "speech heard", ""];
+    if (s.lips === null || s.lips === undefined) { b.lips = ["", "no data", "partner if ≥ 50 %"]; }
+    else { b.lips = [s.lips >= 50 ? "y" : "n", s.lips + " %", "partner if ≥ 50 %"]; }
+    b.partner = ignored ? ["n", "NOT the partner", "someone else talked"] : ["y", "partner", ""];
+    if (ignored) {
+      b.whisper = ["s", "not run", "saves Whisper time"]; b.understand = ["s", "", ""]; b.llm = ["s", "", ""];
+    } else {
+      var empty = text === "(nothing)" || text === "";
+      b.whisper = [empty ? "n" : "y", empty ? "nothing understood" : "“" + text + "”", "", t.whisper ? t.whisper + " s" : ""];
+      var low = text.toLowerCase(), cmd = null;
+      var rlow = robot ? robot[1].toLowerCase() : "";
+      if (low.indexOf("forget") >= 0 || rlow.indexOf("forgot you") >= 0 || rlow.indexOf("nothing to delete") >= 0) { cmd = "forget me"; }   // also "Forgive me" (fuzzy match)
+      else if (s.consent === "name" || s.consent === "confirm" || s.consent === "asked" || s.renew === "asked") { cmd = "consent dialogue"; }
+      else if (low.indexOf("stop chat") >= 0) { cmd = "stop"; }
+      b.understand = cmd ? ["y", "command: " + cmd, "page guess from the text"] : ["y", "normal talk", "→ goes to the LLM"];
+      if (t.llm && t.llm > 0) { b.llm = ["y", "answered", "", t.llm + " s"]; }
+      else { b.llm = ["s", "not needed", "fixed text / command"]; }
+    }
+  }
+  if (said && said[0] === "ignored") { b.voice = ["n", "stays quiet", "not the partner"]; return b; }
+  b.voice = s.state === "SPEAKING" ? ["y", robot ? "“" + robot[1] + "”" : "speaking", "", t.piper ? t.piper + " s" : ""]
+          : (robot ? ["y", "“" + robot[1] + "”", "said", t.total ? "total " + t.total + " s" : ""] : ["", "quiet", ""]);
+  return b;
+}
+
+function flPaint(k, d, now) {
+  var box = fel("f_" + k), c = {y: "fl-yes", n: "fl-no", s: "fl-skip"}[d[0]] || "";
+  box.className = "fl-b " + c + (now ? " fl-now" : "");
+  box.querySelector(".v").textContent = d[1] || "—";
+  box.querySelector(".r").textContent = d[2] || "";
+  box.querySelector(".ms").textContent = d[3] || "";
+  var a = box.previousElementSibling;               // arrow in front of the block takes the same colour
+  if (a && a.className.indexOf("fl-a") === 0) { a.className = "fl-a" + (d[0] === "y" ? " ay" : d[0] === "n" ? " an" : ""); }
+}
+
+function flWhyLine(k, d) {
+  var line = document.createElement("div");
+  line.className = d[0] === "y" ? "ty" : d[0] === "n" ? "tn" : "";
+  line.textContent = (d[0] === "y" ? "✓ " : d[0] === "n" ? "✗ " : "– ") + FL_Q[k] + " " +
+                     ({y: "yes", n: "no", s: "skipped"}[d[0]] || "no data") + (d[1] ? " — " + d[1] : "");
+  return line;
+}
+
+function flPlay(path, b, title) {
+  fl.busy = true;
+  fel("fl-whylist").innerHTML = "";
+  FL_IDS.forEach(function (k) { if (path.indexOf(k) < 0) { flPaint(k, b[k], false); } });   // other blocks: current values at once
+  path.forEach(function (k) { flPaint(k, ["", "…", ""], false); });      // path blocks go grey first
+  path.forEach(function (k, n) {
+    setTimeout(function () { flPaint(k, b[k], true); fel("fl-whylist").appendChild(flWhyLine(k, b[k])); }, (n + 1) * FL_STEP);
+  });
+  setTimeout(function () {
+    fl.busy = false;
+    var stop = null;                                   // first "no" on the path = where the decision stopped
+    for (var i = 0; i < path.length; i++) { if (b[path[i]][0] === "n") { stop = path[i]; break; } }
+    fl.hist.unshift(new Date().toLocaleTimeString() + "  " + title + (stop ? " → stopped at: " + FL_Q[stop] : " → passed"));
+    fl.hist = fl.hist.slice(0, 5);
+    fel("fl-hist").innerHTML = fl.hist.join("<br>");
+    if (fl.next) { var n = fl.next; fl.next = null; flPlay(n.path, n.b, n.title); }   // an event came while playing: show it now
+  }, (path.length + 1) * FL_STEP);
+}
+
+function flowUpdate(s) {
+  var copy = {}; for (var k in s) { if (k !== "avatar") { copy[k] = s[k]; } }
+  fel("fl-json").textContent = JSON.stringify(copy, null, 2);
+  var b = flBlocks(s), prev = fl.prev;
+  var said = flLast(s.turns, ["you", "ignored"]);
+  var key = said ? (s.turns.length + "|" + said[0] + "|" + said[1]) : "";
+  var path = null, title = "";
+  if (prev) {
+    var pSaid = flLast(prev.turns, ["you", "ignored"]);
+    var pKey = pSaid ? (prev.turns.length + "|" + pSaid[0] + "|" + pSaid[1]) : "";
+    var pMode = (prev.person || {}).mode, mode = (s.person || {}).mode;
+    if (prev.state === "WAITING" && s.state !== "WAITING") { path = FL_GREET; title = "greeting"; }
+    else if (prev.state !== "WAITING" && s.state === "WAITING") { path = FL_END; title = "conversation ended"; }
+    else if (key && key !== pKey) {
+      path = FL_SENTENCE.slice(); title = said[0] === "ignored" ? "sentence ignored" : "sentence";
+      if (pMode === "unverified" && mode === "known") { path.splice(3, 0, "live", "memory"); title += " + liveness passed"; }
+    }
+  }
+  fl.prev = s;
+  if (path && fl.busy) { fl.next = {path: path, b: b, title: title}; }   // keep the newest event for after the current one
+  else if (path) { flPlay(path, b, title); }
+  if (!fl.busy) { FL_IDS.forEach(function (k) { flPaint(k, b[k], false); }); }   // between events: plain current values
+}
+
+setInterval(update, 300);   // 3 times per second
+update();
+</script>
+</body>
+</html>

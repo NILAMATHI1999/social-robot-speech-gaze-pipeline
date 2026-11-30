@@ -39,3 +39,11 @@ JETSON_SETUP_LOG.md
 LAB_TODO_JETSON.md
 mvp/JETSON_RUN_COMMANDS.md
 jetson_results/logs/
+
+# Person ID / memory: biometric personal data, never on GitHub
+vision/people.json
+vision/people*.json
+memory/
+*.faces.json
+mvp/models/intent/
+mvp/models/intent/

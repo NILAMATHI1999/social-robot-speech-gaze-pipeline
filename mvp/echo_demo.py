@@ -42,7 +42,7 @@ SMART_TURN_CHECK_S = 0.3          # after 0.3 s of silence, ask Smart Turn (Pipe
 MAX_PAUSE_S = 2.0                 # a thinking pause can be at most 2 s, then the sentence ends anyway
 if USE_SMART_TURN:
     from smart_turn import turn_finished
-PRE_ROLL_S = 0.3                  # keep audio from before the speech start (first word)
+PRE_ROLL_S = 0.6                  # keep audio from before the speech start (first word)
 MIN_SPEECH_S = 0.25               # shorter blips are ignored
 MAX_SPEECH_S = 20.0
 

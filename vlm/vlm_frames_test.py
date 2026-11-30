@@ -9,8 +9,10 @@ FRAMES = sys.argv[1] if len(sys.argv) > 1 else "vlm_frames/"                    
 MODEL = sys.argv[2] if len(sys.argv) > 2 else "HuggingFaceTB/SmolVLM2-500M-Video-Instruct"  # 500M or 2.2B (Apache 2.0)
 processor = AutoProcessor.from_pretrained(MODEL, do_image_splitting=False,          # no tiles: 1 image only (faster)
                                          size={"longest_edge": 512})               # smaller image = fewer tokens
+DEV = "cuda" if torch.cuda.is_available() else "cpu"                  # Jetson: GPU; laptop: CPU (same as before)
 model = AutoModelForImageTextToText.from_pretrained(
-    MODEL, dtype=torch.bfloat16 if "2.2B" in MODEL else torch.float32)   # 2.2B in float32 needs ~9 GB RAM: too much
+    MODEL, dtype=torch.float16 if DEV == "cuda" else (torch.bfloat16 if "2.2B" in MODEL else torch.float32)   # 2.2B in float32 needs ~9 GB RAM: too much
+).to(DEV)
 
 QUESTIONS = {"phone_ear": "Is the person holding a phone to their ear? Answer yes or no.",
              "waving":    "Is the person waving a hand? Answer yes or no.",
@@ -27,11 +29,13 @@ for row in rows:
             {"type": "image", "image": image},
             {"type": "text", "text": question}]}]
         inputs = processor.apply_chat_template(messages, add_generation_prompt=True, tokenize=True,
-                                               return_dict=True, return_tensors="pt")
+                                               return_dict=True, return_tensors="pt").to(DEV, dtype=model.dtype)   # same device + number type as the model
         YES, NO = 10539, 5230                                    # token ids of "Yes" and "No" (same in 500M and 2.2B)
         t = time.perf_counter()
         with torch.no_grad():
             logits = model(**inputs).logits[0, -1]               # scores for the first answer word
+        if DEV == "cuda":
+            torch.cuda.synchronize()                             # GPU works in the background: wait, so the time is correct
         p_yes = torch.softmax(logits[[YES, NO]].float(), dim=0)[0].item()   # how sure: "Yes" vs "No" (0..1)
         seconds = time.perf_counter() - t
         said = "yes" if p_yes >= 0.5 else "no"

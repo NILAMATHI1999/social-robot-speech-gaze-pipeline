@@ -1,0 +1,11 @@
+step,text,check,ids_seen,scores,frames,result
+1,Stand in the middle and look at the camera.,new_p,P1,-1.00-0.92,68,PASS
+2,Leave the picture completely.,nobody,P1,0.92-0.92,111,PASS
+3,Come back and look at the camera.,same_p,P1,0.38-0.91,88,PASS
+4,Turn your head slowly left and right.,same_p,P1,0.59-0.91,71,PASS
+5,"Stay there. I will now save you, as if you said yes, remember me.",k,K1,0.71-0.88,34,PASS
+6,Leave the picture completely.,nobody,K1,0.86-0.88,104,PASS
+7,I restart the program now. Come back and look at the camera.,k_known,K1,0.57-0.93,94,PASS
+8,"Stay there. I will now forget you, as if you said forget me.",new_p_after_forget,P1,-1.00-0.94,44,PASS
+9,Leave the picture completely.,nobody,P1,0.93-0.94,115,PASS
+10,I restart the program again. Come back and look at the camera.,not_k,P1,-1.00-0.95,95,PASS

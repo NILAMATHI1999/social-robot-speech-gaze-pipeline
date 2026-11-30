@@ -1,0 +1,51 @@
+round,step,text,check,ids_seen,scores,distance_m,frames,result
+1,1,Stand on the one metre mark and look at the camera.,new_p,,-,-,46,FAIL
+1,2,Leave the picture and stay away for two and a half minutes. I will call you back.,nobody,,-,-,1067,-
+1,3,Come back to the one metre mark and look at the camera.,new_p_after_long,,-,-,55,FAIL
+1,4,"Stay there. I save you now, as if you said yes, remember me.",k,,-,-,26,FAIL
+1,5,Look at the camera at 0.8 metres.,k_dist_0.8,P2,-1.00--1.00,-,35,FAIL
+1,6,Look at the camera at 1.0 metres.,k_dist_1.0,P2,-1.00--1.00,-,37,FAIL
+1,7,Look at the camera at 1.2 metres.,k_dist_1.2,P2,-1.00--1.00,-,38,FAIL
+1,8,Look at the camera at 1.5 metres.,k_dist_1.5,P2,-1.00--1.00,-,38,FAIL
+1,9,Go back to the one metre mark. Turn your head fully to the side and hold it.,no_new_side,P2,-1.00--1.00,-,38,FAIL
+1,10,"Look at the camera, then cover your face with one hand and hold it.",no_new_cover,P2,-1.00--1.00,-,35,FAIL
+1,11,Take your hand away and look at the camera.,k,P2,-1.00--1.00,-,29,FAIL
+1,12,Leave the picture completely.,nobody,P2,-1.00--1.00,-,51,-
+1,13,Come back and look at the camera.,k,P3,0.31-0.31,-,53,FAIL
+1,14,Leave the picture. I restart the program.,nobody,P3,0.31-0.49,-,37,-
+1,15,Come back and look at the camera.,k_known,P1,-1.00--1.00,-,57,FAIL
+1,16,"Stay there. I forget you now, as if you said forget me.",new_p_after_forget,P1,-1.00--1.00,-,26,PASS
+1,17,Leave the picture. I restart the program again.,nobody,P1,-1.00--1.00,-,46,-
+1,18,Come back and look at the camera.,not_k,P1,-1.00-0.34,-,52,PASS
+2,1,Stand on the one metre mark and look at the camera.,new_p,,-,-,43,FAIL
+2,2,"Stay there. I save you now, as if you said yes, remember me.",k,,-,-,29,FAIL
+2,3,Look at the camera at 0.8 metres.,k_dist_0.8,P1,0.38-0.91,-,34,FAIL
+2,4,Look at the camera at 1.0 metres.,k_dist_1.0,P1,0.90-0.90,-,37,FAIL
+2,5,Look at the camera at 1.2 metres.,k_dist_1.2,P1,0.90-0.90,-,38,FAIL
+2,6,Look at the camera at 1.5 metres.,k_dist_1.5,P1,0.90-0.90,-,43,FAIL
+2,7,Go back to the one metre mark. Turn your head fully to the side and hold it.,no_new_side,P1,0.90-0.90,-,37,FAIL
+2,8,"Look at the camera, then cover your face with one hand and hold it.",no_new_cover,P1,0.90-0.90,-,40,FAIL
+2,9,Take your hand away and look at the camera.,k,P1,0.90-0.90,-,28,FAIL
+2,10,Leave the picture completely.,nobody,P1,0.90-0.90,-,45,-
+2,11,Come back and look at the camera.,k,P2,0.30-0.32,-,50,FAIL
+2,12,Leave the picture. I restart the program.,nobody,P2,0.32-0.32,-,36,-
+2,13,Come back and look at the camera.,k_known,P1,-1.00-0.25,-,54,FAIL
+2,14,"Stay there. I forget you now, as if you said forget me.",new_p_after_forget,P1,0.24-0.24,-,28,PASS
+2,15,Leave the picture. I restart the program again.,nobody,P1,0.25-0.25,-,35,-
+2,16,Come back and look at the camera.,not_k,P1,-1.00-0.91,-,54,PASS
+3,1,Stand on the one metre mark and look at the camera.,new_p,,-,-,46,FAIL
+3,2,"Stay there. I save you now, as if you said yes, remember me.",k,,-,-,26,FAIL
+3,3,Look at the camera at 0.8 metres.,k_dist_0.8,P1,0.59-0.93,-,35,FAIL
+3,4,Look at the camera at 1.0 metres.,k_dist_1.0,P1,0.93-0.93,-,37,FAIL
+3,5,Look at the camera at 1.2 metres.,k_dist_1.2,P1,0.93-0.93,-,40,FAIL
+3,6,Look at the camera at 1.5 metres.,k_dist_1.5,P1,0.93-0.93,-,41,FAIL
+3,7,Go back to the one metre mark. Turn your head fully to the side and hold it.,no_new_side,P1,0.93-0.93,-,37,FAIL
+3,8,"Look at the camera, then cover your face with one hand and hold it.",no_new_cover,P1,0.93-0.93,-,38,FAIL
+3,9,Take your hand away and look at the camera.,k,P1,0.93-0.93,-,27,FAIL
+3,10,Leave the picture completely.,nobody,P1,0.93-0.93,-,49,-
+3,11,Come back and look at the camera.,k,P2,0.25-0.30,-,50,FAIL
+3,12,Leave the picture. I restart the program.,nobody,P2,0.30-0.30,-,38,-
+3,13,Come back and look at the camera.,k_known,P1,-1.00-0.26,-,53,FAIL
+3,14,"Stay there. I forget you now, as if you said forget me.",new_p_after_forget,P1,0.18-0.22,-,26,PASS
+3,15,Leave the picture. I restart the program again.,nobody,P1,0.18-0.25,-,43,-
+3,16,Come back and look at the camera.,not_k,P1,-1.00-0.34,-,55,PASS

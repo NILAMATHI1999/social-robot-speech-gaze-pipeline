@@ -40,14 +40,16 @@ SMOOTHING_FRAMES = 5
 class LatestFrameCamera:
     """Continuously capture and keep only the newest webcam frame."""
 
-    def __init__(self, camera_id):
+    def __init__(self, camera_id, width=640, height=480):
         self.cap = cv2.VideoCapture(camera_id)
 
         if not self.cap.isOpened():
             raise RuntimeError("Could not open webcam")
 
-        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, 640)
-        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, 480)
+        if width > 640:                                    # this webcam needs MJPG for 1280x720
+            self.cap.set(cv2.CAP_PROP_FOURCC, cv2.VideoWriter_fourcc(*"MJPG"))
+        self.cap.set(cv2.CAP_PROP_FRAME_WIDTH, width)
+        self.cap.set(cv2.CAP_PROP_FRAME_HEIGHT, height)
         self.cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
 
         self.condition = threading.Condition()
