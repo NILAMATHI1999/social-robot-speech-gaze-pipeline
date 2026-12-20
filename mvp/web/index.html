@@ -42,6 +42,19 @@
   .soft  { background: #4a6cf7; }
   #nameinput { font-size: 30px; padding: 14px 18px; border: 2px solid #b9c3d6; border-radius: 18px; width: 340px; margin-right: 18px; }
 
+  /* rating pop-up after "bye" (step D-light): the professor's own rating page (2 questions, port 5000) inside
+     this page; his page sends the feedback to his feedback server itself */
+  #rate  { display: none; position: fixed; inset: 0; z-index: 20; background: rgba(20, 28, 45, .55);
+           align-items: center; justify-content: center; }
+  #ratebox { width: 1040px; height: 680px; background: #fff; border-radius: 28px; box-shadow: 0 8px 40px #0004;
+             display: flex; flex-direction: column; overflow: hidden; }
+  #ratehead { display: flex; align-items: center; justify-content: space-between; padding: 18px 26px;
+              background: #fff4e0; font-size: 26px; font-weight: 600; }
+  #rateclose { font-size: 30px; font-weight: 700; border: 0; background: none; cursor: pointer; color: #6b7487; }
+  #rateframe { flex: 1; border: 0; width: 100%; }
+  #ratefoot { padding: 10px 26px; font-size: 17px; color: #6b7487; }
+  #ratefoot a { color: #4a6cf7; }
+
   /* footer: honest camera note + forget me */
   #foot  { display: flex; justify-content: space-between; align-items: center; margin: 0 32px 18px; font-size: 18px; color: #6b7487; }
   #forget { display: none; font-size: 20px; padding: 10px 22px; border: 2px solid #e04848; border-radius: 16px;
@@ -80,6 +93,15 @@
   </div>
 </div>
 
+<div id="rate">
+  <div id="ratebox">
+    <div id="ratehead"><span>Thanks for talking to me! Two short questions, please:</span>
+      <button id="rateclose" onclick="closeRating()" title="Close">&times;</button></div>
+    <iframe id="rateframe" title="Rating"></iframe>
+    <div id="ratefoot">Not loading? <a href="#" onclick="openRating(); return false;">Open the rating in a new tab</a></div>
+  </div>
+</div>
+
 <div id="foot">
   <span>&#9679; Camera on &ndash; nothing is recorded. Saved only if you say yes.</span>
   <button id="forget" onclick="send('forget', null)">Forget me</button>
@@ -87,6 +109,21 @@
 
 <script>
 function val(id) { return document.getElementById(id).value; }
+
+// rating after "bye": the professor's rating page (marketplace feedback server, port 5000) on the same computer
+var RATING_URL = "http://" + location.hostname + ":5000/";
+var rateShown = false, rateClosed = false;       // pop-up open now / closed by the visitor for this conversation
+function openRating() { window.open(RATING_URL, "_blank"); }
+function closeRating() { rateClosed = true; showRating(false); send("rating", "done"); }
+window.addEventListener("message", function (e) {          // professor's rating.html: submitted or skipped
+  if (e.data && e.data.type === "feedback_done") { closeRating(); }
+});
+function showRating(on) {
+  if (on && !rateShown) { el("rateframe").src = RATING_URL; }        // load his page fresh each time it opens
+  if (!on && rateShown) { el("rateframe").src = "about:blank"; }
+  rateShown = on;
+  el("rate").style.display = on ? "flex" : "none";
+}
 function el(id) { return document.getElementById(id); }
 
 // button pressed: send {"cmd": ..., "value": ...} to chat_demo (/cmd), same as speaking the answer
@@ -148,6 +185,9 @@ function update() {
                                         info = "Tap Correct, or type the right spelling."; }
     el("ask").style.display = (yn || nm) ? "block" : "none";
     el("hints").style.display = (yn || nm) ? "none" : "block";   // hints hidden while the robot asks something
+    // rating pop-up: opens by itself after "bye" (chat_demo: rating_open, about 60 s); x closes it for this conversation
+    if (!s.rating_open) { rateClosed = false; }
+    showRating(!!s.rating_open && !rateClosed);
     el("askq").textContent = q;
     el("askinfo").textContent = info;
     el("askyn").style.display = yn ? "block" : "none";

@@ -1,0 +1,69 @@
+--- a/vision/people_gaze.py
++++ b/vision/people_gaze.py
+@@ -47,6 +47,12 @@
+ yolo = YOLO(str(YOLO_PATH))
+ gaze = Pipeline(weights=WEIGHTS, arch="ResNet50", device=select_device(args.device, batch_size=1))
+ lock = threading.Lock()
++from person_id import PersonID          # G1/G2: who is it? K = saved person with a name, P = visitor
++from people_store import PeopleStore
++person = PersonID("2026may", PeopleStore())
++person_lock = threading.Lock()          # the main loop and the stdin thread both use `person`
++shown = {}                              # track -> last printed (ID, name): print a PID line only when it changes
++print("SAVED " + " ".join(sorted(person.store.people)), flush=True)   # chat_demo: whose memory to keep
+ state = {"frame": None, "faces": {}, "gaze": {}, "look_t": {}, "decision": ("", 0.0), "stop": False,
+          "partner": None, "partner_seen": 0.0, "look_run": {}}
+ crops = collections.defaultdict(lambda: collections.deque(maxlen=250))   # {id: (time, crop)}, last 10 s
+@@ -164,6 +170,22 @@
+                 state["partner"] = None
+             print("UNLOCKED", flush=True)
+             continue
++        cmd = line.split(maxsplit=2)                 # ENROLL <track> <name> | FORGET <track> | RENEW <track>
++        if cmd and cmd[0] in ("ENROLL", "FORGET", "RENEW") and len(cmd) >= 2 and cmd[1].isdigit():
++            tid = int(cmd[1])
++            with person_lock:
++                kid = person.tracks.get(tid, {}).get("pid")
++                if cmd[0] == "ENROLL" and len(cmd) == 3:          # only after the spoken / clicked yes
++                    new = person.enroll(tid, cmd[2].strip())
++                    print(f"ENROLLED {tid} {new or '-'}", flush=True)
++                elif cmd[0] == "FORGET":                          # "forget me"
++                    ok = person.forget(tid)
++                    print(f"FORGOTTEN {tid} {kid if ok else '-'}", flush=True)
++                elif cmd[0] == "RENEW":                           # yes to "another 30 days?"
++                    date = person.store.renew(kid) if person.name(kid) else None
++                    print(f"RENEWED {tid} {date or '-'}", flush=True)
++                shown.pop(tid, None)                              # the new PID line is printed next frame
++            continue
+         parts = line.split()
+         if len(parts) != 4 or parts[0] != "LIP":
+             continue
+@@ -216,6 +238,19 @@
+     t = time.perf_counter()
+     r = yolo.track(frame, persist=True, tracker=args.tracker, classes=[0], verbose=False)[0]
+     bodies = {} if r.boxes.id is None else dict(zip(r.boxes.id.int().tolist(), r.boxes.xyxy.tolist()))
++    with person_lock:
++        ids_p = person.update(frame, bodies)              # {track: (K1/P1 or None, score)}
++        pid_lines = {}
++        for tid, (p, s) in ids_p.items():
++            if p:
++                kb, kbs = person.best_saved(tid)          # best saved candidate, also below the line ("Are you ...?")
++                name = (person.name(p) or "-").replace(" ", "_")
++                pid_lines[tid] = (p, name, f"PID {tid} {p} {name} {s:.2f} {person.store.expires(p) or '-'} "
++                                           f"{kb or '-'} {kbs:.2f}")
++    for tid, (p, name, line) in pid_lines.items():
++        if shown.get(tid) != (p, name):                   # only when the ID or the name changes
++            shown[tid] = (p, name)
++            print(line, flush=True)
+     found = gaze.detector(frame)                       # RetinaFace only (fast); gaze runs in its thread
+     faces = link([b for b, _, s in found if s > 0.5], bodies) if found is not None else {}
+     with lock:
+@@ -239,7 +274,9 @@
+         if pid == state["partner"]:
+             cv2.rectangle(view, (x1 - 4, y1 - 4), (x2 + 4, y2 + 4), (255, 255, 255), 3)
+             cv2.putText(view, "PARTNER", (x1 + 5, y2 - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.9, (255, 255, 255), 2)
+-        cv2.putText(view, f"ID{pid} {word} crops {len(crops[pid])}", (x1 + 5, max(y1 + 25, 25)),
++        who = ids_p.get(pid, (None, 0))[0]
++        label = f"{who or '?'} {person.name(who) or ''}".strip()
++        cv2.putText(view, f"ID{pid} {label} {word} crops {len(crops[pid])}", (x1 + 5, max(y1 + 25, 25)),
+                     cv2.FONT_HERSHEY_SIMPLEX, 0.7, col, 2)
+         if pid in faces:
+             fx1, fy1, fx2, fy2 = map(int, faces[pid])

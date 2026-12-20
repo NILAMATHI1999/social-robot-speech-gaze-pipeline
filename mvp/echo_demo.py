@@ -150,12 +150,12 @@ def start_piper():
     _piper.stdout.readline()                  # wait for "ready"
 
 
-def speak(text, wav_path):
+def speak(text, wav_path, speed=None):
     """Synthesize with Piper, then play. Returns (synthesis seconds, playback start time)."""
     if _piper is None:
         start_piper()
     started = time.perf_counter()
-    _piper.stdin.write(json.dumps({"text": text, "wav": str(wav_path)}) + "\n")
+    _piper.stdin.write(json.dumps({"text": text, "wav": str(wav_path), "speed": speed}) + "\n")
     _piper.stdin.flush()
     _piper.stdout.readline()                  # "done"
     synth_s = time.perf_counter() - started

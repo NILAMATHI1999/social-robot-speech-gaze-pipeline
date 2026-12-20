@@ -4,7 +4,7 @@
 #   gaze thread (~2/s): L2CS on the newest face of every ID -> LOOK / AWAY per ID
 #   crop thread (25/s): lip crop of every ID (Light-ASD needs 25 pictures per second)
 # Run: ~/step1_vision_venv/bin/python people_gaze.py [video|0] [--tracker tracktrack.yaml] [--save out.mp4]
-import sys, json, math, time, argparse, threading, collections, cv2, numpy as np, torch
+import sys, json, math, time, argparse, threading, collections, cv2, numpy as np, torch, shutil
 from pathlib import Path
 from ultralytics import YOLO
 from l2cs import Pipeline, select_device
@@ -20,6 +20,10 @@ sys.path.insert(0, str(ROOT / "speech_to_speech" / "vision_prototype"))
 from gaze_trigger import face_crop, load_asd      # same 112x112 lip crop + Light-ASD model as the one-person version
 from step1d_l2cs_gaze import LatestFrameCamera, camera_angle_deg   # webcam: newest frame only; face angle in the picture
 PARTNER_GONE_S = 5.0      # architecture: partner's face gone 5 s -> UNLOCK
+FACE_KEEP, FACE_EVERY_S = 15, 0.3                  # step E: last 15 face crops per person, one every 0.3 s (RAM only)
+AGEMOOD_DIR = Path("/dev/shm/partner_faces")       # RAM disk: the partner's crops for age_mood_worker.py, deleted after
+face_keep = collections.defaultdict(lambda: collections.deque(maxlen=FACE_KEEP))
+face_keep_t = {}
 
 WEB_IMAGE = ROOT / "mvp" / "web" / "camera.jpg"   # chat_demo's web page shows this file
 last_web = 0.0
@@ -42,11 +46,13 @@ ap.add_argument("--tracker", default="tracktrack.yaml")
 ap.add_argument("--save", default="", help="write the drawn video here (for checking + PPT)")
 ap.add_argument("--device", default="cpu", help="cpu (laptop) or 0 (Jetson GPU); L2CS wants 0, not cuda")
 ap.add_argument("--cam", default="640x480", help="camera size, e.g. 1280x720 (bigger faces for Person ID + lips, slower)")
+ap.add_argument("--yolo", default="", help="YOLO model: empty = yolo26n-pose.pt, or e.g. ~/yolo26n-pose_openvino_model")
+ap.add_argument("--no-retina", action="store_true", help="timing test only: skip RetinaFace (no faces, no gaze)")
 args = ap.parse_args()
 
-# YOLO model: next to the project on the Jetson (~/nila/), in the home folder on the laptop
-YOLO_PATH = next(p for p in [ROOT / "yolo26n-pose.pt", Path.home() / "yolo26n-pose.pt"] if p.exists())
-yolo = YOLO(str(YOLO_PATH))
+YOLO_PATH = Path(args.yolo).expanduser() if args.yolo else next(p for p in [ROOT / "yolo26n-pose.pt", Path.home() / "yolo26n-pose.pt"] if p.exists())
+yolo = YOLO(str(YOLO_PATH), task="pose")
+print(f"YOLO model: {YOLO_PATH}", file=sys.stderr, flush=True)
 gaze = Pipeline(weights=WEIGHTS, arch="ResNet50", device=select_device(args.device, batch_size=1))
 lock = threading.Lock()
 from person_id import PersonID          # G1/G2: who is it? K = saved person with a name, P = visitor
@@ -60,13 +66,46 @@ state = {"frame": None, "faces": {}, "gaze": {}, "look_t": {}, "decision": ("", 
          "partner": None, "partner_seen": 0.0, "look_run": {}}
 crops = collections.defaultdict(lambda: collections.deque(maxlen=250))   # {id: (time, crop)}, last 10 s
 
-import mediapipe as mp                     # liveness: eyelid points for the blink check (already in step1_vision_venv)
-mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=1, min_detection_confidence=0.5)
+# CHANGE 8 Dec: blink check switched OFF (user: not needed); liveness = the 2 lip sentences only.
+# To switch it back on, remove the # in front of the 6 lines below and delete "mesh = None".
+# try:
+#     import mediapipe as mp                     # liveness: eyelid points for the blink check (laptop: step1_vision_venv)
+#     mesh = mp.solutions.face_mesh.FaceMesh(static_image_mode=True, max_num_faces=1, min_detection_confidence=0.5)
+# except ImportError:                            # Jetson vision_venv has no mediapipe -> no blink check, 2 lip sentences decide
+#     mesh = None
+#     print("liveness: mediapipe missing -> blink check off (2 lip sentences)", file=sys.stderr, flush=True)
+mesh = None                                    # blink check off
 EYE_L = (362, 385, 387, 263, 373, 380)     # Face Mesh points: corner, 2 top, corner, 2 bottom
 EYE_R = (33, 160, 158, 133, 153, 144)
 EAR_CLOSED, EAR_OPEN = 0.18, 0.25          # eye openness: below = closed, above = open again (starting values, tune)
 alive = collections.defaultdict(lambda: {"blink": False, "closed": False, "head": False, "sent": ""})
 
+RELOCK_IOU = 0.5          # new body box overlaps the partner's last box >= 50 % -> same person
+RELOCK_WINDOW_S = 1.0     # only right after the partner's ID vanished (someone arriving later = no relock)
+first_seen = {}           # track id -> time the tracker first gave it
+
+def box_iou(a, b):
+    ix = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    iy = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = ix * iy
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union if union > 0 else 0.0
+
+def relock_id(last_box, bodies, old, lost_t, partner_pid, ids_p):
+    """Partner's ID gone: a NEW ID at the same place within 1 s = same person. New ID or None."""
+    if last_box is None or time.perf_counter() - lost_t > RELOCK_WINDOW_S:
+        return None
+    best, best_tid = 0.0, None
+    for tid, b in bodies.items():
+        if tid == old or first_seen.get(tid, 0.0) < lost_t - 0.5:
+            continue                                   # ID existed before -> someone else, not the partner's new ID
+        pid = ids_p.get(tid, (None, 0))[0]
+        if partner_pid and pid and pid != partner_pid:
+            continue                                   # Person ID says: a different person
+        iou = box_iou(last_box, b)
+        if iou > best:
+            best, best_tid = iou, tid
+    return best_tid if best >= RELOCK_IOU else None
 
 def ear(lm, idx, w, h):
     """Eye openness = eye height / eye width (small = closed)."""
@@ -154,7 +193,7 @@ def crop_loop():
                     continue                                 # blink check only for people looking at the robot
                 x1, y1, x2, y2 = [max(int(v), 0) for v in box]
                 face = frame[y1:y2, x1:x2]
-                if face.size:
+                if face.size and mesh is not None:
                     res = mesh.process(cv2.cvtColor(face, cv2.COLOR_BGR2RGB))
                     if res.multi_face_landmarks:
                         lm = res.multi_face_landmarks[0].landmark
@@ -172,10 +211,12 @@ def crop_loop():
         time.sleep(0.04)
 
 
-def lips(asd, snap, t0, t1, wav_path):
+def lips(asd, snap, t0, t1, wav_path, short = False):
     # same as gaze_trigger.lip_score, but for one ID's crops: % of frames Light-ASD scores "speaking" (None = too few crops)
     model, head = asd
     times = np.array([t for t, _ in snap])
+    real = int(np.sum((times >= t0) & (times <= t1)))
+    print(f"lip crops {real} in {t1 - t0:.1f} s = {real / max(t1 - t0, 0.01):.0f}/s", file=sys.stderr, flush=True)
     want = np.arange(t0, t1, 1 / 25)                         # Light-ASD expects 25 face pictures per second
     if len(snap) < 25 or len(want) < 10 or times[0] > t0 + 0.5:
         return None
@@ -193,8 +234,17 @@ def lips(asd, snap, t0, t1, wav_path):
         out = model.forward_audio_visual_backend(model.forward_audio_frontend(a), model.forward_visual_frontend(v))
         scores = np.array(head.forward(out, labels=None))
     smooth = np.convolve(scores, np.ones(5) / 5, mode="same")
-    return round(100 * float(np.mean(smooth > 0)))
-
+    speak = smooth > 0
+    if short and len(speak) >= 12:                     # locked partner: best 0.5 s (12 frames at 25/s) -> single words
+        return round(100 * float(np.convolve(speak, np.ones(12) / 12, mode="valid").max()))
+    return round(100 * float(np.mean(speak)))
+def save_partner_faces(pid):
+    shutil.rmtree(AGEMOOD_DIR, ignore_errors=True)
+    AGEMOOD_DIR.mkdir(parents=True)
+    crops_now = list(face_keep[pid])
+    for i, img in enumerate(crops_now):
+        cv2.imwrite(str(AGEMOOD_DIR / f"{i:02d}.jpg"), img)
+    print(f"step E: {len(crops_now)} face crops of {pid} saved for age/mood", file=sys.stderr, flush=True)
 
 def lip_requests():
     # the audio side writes "LIP <start> <end> <wav>" per sentence; we answer the lips of every candidate + the decision
@@ -206,6 +256,7 @@ def lip_requests():
         if line.strip() == "UNLOCK":                 # chat_demo's unlock rules (look away + silent, bye) -> free the lock
             with lock:
                 state["partner"] = None
+                state["partner_box"], state["partner_pid"] = None, None   # FIX 2: next chat starts clean
             print("UNLOCKED", flush=True)
             continue
         cmd = line.split(maxsplit=2)                 # ENROLL <track> <name> | FORGET <track> | RENEW <track>
@@ -241,12 +292,14 @@ def lip_requests():
             cands = [partner] if partner in snaps else []
         else:                                        # CONFIRM: all recent lookers are candidates
             cands = [pid for pid in snaps if now - look_t.get(pid, -99.0) <= LOOK_RECENT_S][:MAX_CANDIDATES]
-        pct = {pid: lips(asd, snaps[pid], t0, t1, wav) for pid in cands}
+        pct = {pid: lips(asd, snaps[pid], t0, t1, wav, short=partner is not None) for pid in cands}
         talking = [pid for pid, p in pct.items() if p is not None and p >= LIP_MIN_PCT]
         if len(talking) == 1:
             decision = f"PARTNER {talking[0]}"
             with lock:
                 state["partner"], state["partner_seen"] = talking[0], now      # lock this ID
+            if partner is None:                                                # new lock only, not every sentence
+                save_partner_faces(talking[0])                                 # step E: crops for age/mood
         elif talking:
             decision = "UNSURE"                      # two people talking: no partner (do not guess)
         else:
@@ -271,15 +324,20 @@ cam = LatestFrameCamera(int(args.source), cam_w, cam_h) if live else cv2.VideoCa
 threading.Thread(target=gaze_loop, daemon=True).start()
 threading.Thread(target=crop_loop, daemon=True).start()
 threading.Thread(target=lip_requests, daemon=True).start()
-
+times = {"yolo": [], "pid": [], "retina": []}
+frame_no, t_report = 0, time.perf_counter()
 out = None
 while True:
     ok, frame = cam.read()
     if not ok:
         break
     t = time.perf_counter()
+    t0 = time.perf_counter()
     r = yolo.track(frame, persist=True, tracker=args.tracker, classes=[0], verbose=False)[0]
+    t1 = time.perf_counter()
     bodies = {} if r.boxes.id is None else dict(zip(r.boxes.id.int().tolist(), r.boxes.xyxy.tolist()))
+    for tid in bodies:
+        first_seen.setdefault(tid, time.perf_counter())
     with person_lock:
         ids_p = person.update(frame, bodies)              # {track: (K1/P1 or None, score)}
         pid_lines = {}
@@ -293,7 +351,19 @@ while True:
         if shown.get(tid) != (p, name):                   # only when the ID or the name changes
             shown[tid] = (p, name)
             print(line, flush=True)
-    found = gaze.detector(frame)                       # RetinaFace only (fast); gaze runs in its thread
+    t2 = time.perf_counter()
+    found = None if args.no_retina else gaze.detector(frame)   # RetinaFace only (fast); gaze runs in its thread
+    t3 = time.perf_counter()
+    frame_no += 1
+    if frame_no > 20:                                     # skip warm-up frames
+        times["yolo"].append((t1 - t0) * 1000)
+        times["pid"].append((t2 - t1) * 1000)
+        times["retina"].append((t3 - t2) * 1000)
+    if time.perf_counter() - t_report > 10 and times["yolo"]:
+        print(f"frames {len(times['yolo'])} | " + " | ".join(f"{k} median {np.median(v):.1f} max {max(v):.1f} ms" for k, v in times.items()),
+              file=sys.stderr, flush=True)
+        times = {k: [] for k in times}
+        t_report = time.perf_counter()
     faces = link([b for b, _, s in found if s > 0.5], bodies, frame.shape[0]) if found is not None else {}
     if r.keypoints is not None and r.boxes.id is not None:
         for tid, kp in zip(r.boxes.id.int().tolist(), r.keypoints.xy.tolist()):
@@ -301,16 +371,47 @@ while True:
             nx, ny = kp[0]                                   # nose keypoint of this body
             alive[tid]["head"] = bool(fb) and nx > 0 and fb[0] <= nx <= fb[2] and fb[1] <= ny <= fb[3]
     
+    body_ids = set(r.boxes.id.int().tolist()) if r.boxes.id is not None else set()
+    
     with lock:
         p = state["partner"]
-        if p is not None and p in faces:
+        if p is not None and (p in faces or p in body_ids):
             state["partner_seen"] = time.perf_counter()
-        elif p is not None and time.perf_counter() - state["partner_seen"] > PARTNER_GONE_S:
-            state["partner"] = None
-            print("UNLOCKED", flush=True)             # partner gone 5 s (architecture step 5)
+             
+            if p in bodies:
+                state["partner_box"] = bodies[p]                      # where the partner is now (for an ID switch)
+            pp = ids_p.get(p, (None, 0))[0]
+            if pp:
+                state["partner_pid"] = pp                             # who the partner is (K1/P1), for the relock check
+            if p not in faces and time.perf_counter() - state.get("away_sent", 0.0) > 0.5:
+                state["away_sent"] = time.perf_counter()
+                print("AWAY", flush=True)                 # body there, face turned -> still here, not looking
+        elif p is not None:
+            new = relock_id(state.get("partner_box"), bodies, p, state["partner_seen"],
+                            state.get("partner_pid"), ids_p)          # FIX 1: person ID (K1/P1) + this frame's Person ID results
+            if new is not None:                                       # tracker gave the partner a new ID, same place
+                print(f"relock: partner {p} -> {new} (same place)", file=sys.stderr, flush=True)
+                state["partner"], state["partner_seen"] = new, time.perf_counter()
+                print(f"RELOCK {p} {new}", flush=True)                # chat_demo moves its partner track too
+            elif time.perf_counter() - state["partner_seen"] > PARTNER_GONE_S:
+                print(f"unlock: partner {p} gone 5 s, bodies now {list(bodies)}", file=sys.stderr, flush=True)
+                state["partner"] = None
+                state["partner_box"], state["partner_pid"] = None, None   # next partner starts clean
+                print("UNLOCKED", flush=True)             # partner's body gone 5 s (architecture step 5)            
     with lock:
         state["frame"], state["faces"] = frame, faces
         words = dict(state["gaze"])
+        look_t_now, partner_now = dict(state["look_t"]), state["partner"]
+    now_f = time.perf_counter()
+    for pid, (x1, y1, x2, y2) in faces.items():
+        if now_f - look_t_now.get(pid, -99.0) > LOOK_RECENT_S and pid != partner_now:
+            continue                                     # option 1: crops only for lookers (candidates) + partner
+        if now_f - face_keep_t.get(pid, 0.0) >= FACE_EVERY_S:
+            m = int(0.4 * (x2 - x1))
+            crop = frame[max(int(y1) - m, 0):int(y2) + m, max(int(x1) - m, 0):int(x2) + m]
+            if crop.size:
+                face_keep[pid].append(crop.copy())
+                face_keep_t[pid] = now_f
     ms = (time.perf_counter() - t) * 1000
 
     view = frame.copy()

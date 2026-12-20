@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Pepper tablet design</title>
+<meta name="claude:search" content="Clickable design sample of a social robot's tablet screens: idle, home, talk, quiz, story, what next and goodbye. A photo of the robot and phone-style widgets show listening, thinking and speaking. All data is fake; a test panel switches screens, states and visitor types.">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- DESIGN SAMPLE, fake data only: no /status, no /cmd. Old-browser safe: no flex gap, no grid, no CSS variables, no libraries. -->
+<style>
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: #05080F; color: #fff; font-family: Roboto, "Inter", "Segoe UI", "Helvetica Neue", Arial, sans-serif; }
+button, input { font-family: inherit; }
+button { cursor: pointer; border: 0; -webkit-tap-highlight-color: transparent; }
+button:focus { outline: 4px solid #2F6FED; outline-offset: 3px; }
+svg.ic { display: inline-block; vertical-align: middle; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+/* ---- the tablet: always 1280 x 800, scaled to the window ---- */
+#wrap { position: relative; overflow: hidden; }
+#stage { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; overflow: hidden; color: #101828; background: #EEF1F5; background: -webkit-linear-gradient(top, #F8F9FB, #DFE5EC); background: linear-gradient(180deg, #F8F9FB, #DFE5EC);
+         -webkit-transform-origin: 0 0; transform-origin: 0 0; }
+/* dark text -> white text when the background is dark */
+#stage.bg-dark, #stage.bg-mode { color: #fff; background: #111C2E; background: -webkit-linear-gradient(top, #1B2A42, #0B1322); background: linear-gradient(180deg, #1B2A42, #0B1322); }
+#stage.bg-mode.s-talk { background: #0C4A47; background: linear-gradient(180deg, #11625D, #072F2E); }
+#stage.bg-mode.s-play { background: #6B2A10; background: linear-gradient(180deg, #8A3A18, #421806); }
+#stage.bg-mode.s-story { background: #33266E; background: linear-gradient(180deg, #43348C, #1F1647); }
+.w { background: #fff; color: #101828; box-shadow: 0 2px 4px rgba(16,24,40,.06), 0 10px 28px rgba(16,24,40,.10); }
+
+#bar { position: absolute; left: 36px; right: 36px; top: 22px; height: 72px; }
+#bar button { height: 72px; border-radius: 36px; font-size: 28px; font-weight: 500; padding: 0 30px 0 24px; }
+#bar svg { margin-right: 12px; margin-top: -4px; }
+#homebtn { float: left; } #bigbtn { float: right; }
+#title { position: absolute; left: 260px; right: 260px; top: 0; line-height: 72px; text-align: center; font-size: 36px; font-weight: 500; }
+#who { float: right; margin-right: 24px; line-height: 72px; font-size: 28px; }
+
+#top { position: absolute; left: 36px; right: 36px; top: 118px; height: 212px; }
+#face { position: absolute; left: 4px; top: 12px; width: 188px; height: 188px; border-radius: 94px; background: url(design_img/pepper_face.jpg) center/cover; border: 6px solid #fff; box-shadow: 0 0 0 7px #98A2B3, 0 12px 30px rgba(16,24,40,.22); }
+/* face photos on top of each other: look up / mouth open / eyes closed */
+#face i { position: absolute; left: 0; top: 0; width: 100%; height: 100%; border-radius: 50%; opacity: 0; background: center/cover; }
+#face .fu { background-image: url(design_img/pepper_face_up.jpg); } #face .fo { background-image: url(design_img/pepper_face_open.jpg); } #face .fb { background-image: url(design_img/pepper_face_blink.jpg); }
+.st-thinking #face .fu, .st-speaking.tick #face .fo, .st-listening.blink #face .fb, .st-speaking.blink #face .fb, .blink #poster .lid { opacity: 1 !important; }
+#poster .lid { position: absolute; left: 43.18%; top: 8.94%; width: 19.87%; height: 8.22%; background: url(design_img/pepper_blink.png) center/100% 100%; opacity: 0; }
+.st-listening #face { box-shadow: 0 0 0 9px #17B26A, 0 12px 30px rgba(16,24,40,.22); } .st-listening.tick #face { box-shadow: 0 0 0 14px #17B26A, 0 12px 30px rgba(16,24,40,.22); }
+.st-thinking #face { box-shadow: 0 0 0 9px #F5B90B, 0 12px 30px rgba(16,24,40,.22); } .st-speaking #face { box-shadow: 0 0 0 9px #2F6FED, 0 12px 30px rgba(16,24,40,.22); }
+.st-error #face { box-shadow: 0 0 0 9px #E5484D, 0 12px 30px rgba(16,24,40,.22); }
+#sign { position: absolute; left: 236px; top: 0; height: 58px; line-height: 58px; border-radius: 29px; padding: 0 28px 0 24px; font-size: 28px; font-weight: 500; color: #fff; background: #101828; }
+.bg-dark #sign, .bg-mode #sign { background: #000; }
+#bars { display: inline-block; width: 58px; white-space: nowrap; height: 34px; line-height: 32px; vertical-align: middle; margin-right: 12px; margin-top: -4px; color: #98A2B3; }
+#bars i { display: inline-block; width: 7px; margin-right: 5px; border-radius: 4px; background: #98A2B3; vertical-align: middle; height: 8px; }
+.st-listening #bars i { background: #3DDC91; } .st-thinking #bars i { background: #FFD24A; width: 9px; height: 9px; } .st-speaking #bars i { background: #7FB0FF; } .st-error #bars i { background: #FF8F8F; }
+.st-listening #bars i:nth-child(odd), .st-listening.tick #bars i:nth-child(even) { height: 28px; } .st-listening.tick #bars i:nth-child(odd) { height: 12px; }
+.st-speaking #bars i:nth-child(2), .st-speaking.tick #bars i:nth-child(3) { height: 28px; } .st-thinking.tick #bars i:nth-child(2) { margin-bottom: 12px; }
+#line { position: absolute; left: 236px; right: 0; top: 72px; height: 140px; border-radius: 8px 32px 32px 32px; padding: 0 34px; font-size: 34px; line-height: 1.28; display: -webkit-flex; display: flex; -webkit-align-items: center; align-items: center; }
+.big #line { font-size: 40px; line-height: 1.18; }
+
+#main { position: absolute; left: 36px; right: 36px; top: 358px; height: 350px; }
+.row { display: -webkit-flex; display: flex; height: 100%; }
+.row > * { -webkit-flex: 1; flex: 1; margin-left: 24px; min-width: 0; } .row > *:first-child { margin-left: 0; }
+button:active { opacity: .72; }
+
+/* photo widgets */
+.card { position: relative; border-radius: 36px; padding: 0; overflow: hidden; color: #fff; text-align: left; height: 100%; background: #101828 center/cover; box-shadow: 0 12px 30px rgba(16,24,40,.22); }
+.card u { position: absolute; left: 0; right: 0; bottom: 0; height: 230px; background: linear-gradient(180deg, rgba(5,10,20,0), rgba(5,10,20,.88)); }
+.tile { position: absolute; left: 24px; top: 24px; width: 76px; height: 76px; line-height: 70px; text-align: center; border-radius: 22px; color: #fff; }
+.t .tile { background: #0B7A73; } .p .tile { background: #C2410C; } .s .tile { background: #5B3FC4; } .e .tile { background: #475467; }
+.card b { position: absolute; left: 28px; bottom: 62px; font-size: 44px; font-weight: 500; } .card span { position: absolute; left: 28px; bottom: 24px; font-size: 28px; }
+.big .card b { font-size: 50px; }
+.card.e { background: #fff; color: #101828; }
+
+/* list rows like phone settings */
+.you { height: 66px; text-align: right; font-size: 28px; line-height: 54px; } .you b { display: inline-block; font-weight: 400; background: #2F6FED; color: #fff; border-radius: 27px 27px 6px 27px; padding: 0 26px; }
+.you i { font-style: normal; float: left; }
+.list { border-radius: 32px; overflow: hidden; }
+.list button { position: relative; display: block; width: 100%; height: 94px; padding: 0 28px 0 112px; background: transparent; color: inherit; text-align: left; font-size: 32px; border-top: 2px solid #E4E7EC; }
+.list button:first-child { border-top: 0; } .big .list button { font-size: 38px; }
+.list .li { position: absolute; left: 26px; top: 17px; width: 60px; height: 60px; line-height: 54px; text-align: center; border-radius: 17px; background: #E3F3F1; color: #0B7A73; } .list .go { position: absolute; right: 26px; top: 32px; color: #98A2B3; }
+
+/* quiz */
+.prog { height: 64px; font-size: 28px; line-height: 44px; font-weight: 500; } .prog u { float: right; text-decoration: none; }
+.prog .seg { position: absolute; left: 260px; right: 220px; top: 17px; height: 12px; } .prog .seg i { float: left; width: 32%; margin-right: 1.33%; height: 12px; border-radius: 6px; background: rgba(120,134,156,.4); } .prog .seg i.on { background: #C2410C; }
+.bg-dark .seg i.on, .bg-mode .seg i.on { background: #FF9A5C !important; }
+.opt { position: relative; border-radius: 32px; height: 286px; padding: 0; overflow: hidden; }
+.opt .ph { position: absolute; left: 0; right: 0; top: 0; height: 200px; background: #000 center/cover; } .opt .pl { background-size: auto 100%; background-repeat: no-repeat; } .opt b { position: absolute; left: 0; right: 0; bottom: 0; line-height: 86px; font-size: 36px; font-weight: 500; }
+.opt .num { line-height: 270px; font-size: 130px; font-weight: 400; } .big .opt b { font-size: 42px; } .big .opt .num { font-size: 150px; }
+.opt em { position: absolute; left: 20px; top: 20px; font-style: normal; font-size: 28px; font-weight: 500; line-height: 52px; border-radius: 26px; color: #fff; background: #067647; padding: 0 22px 0 16px; } .opt em svg { margin: -4px 8px 0 0; }
+.opt.ok { box-shadow: 0 0 0 7px #17B26A; } .opt.no { box-shadow: 0 0 0 7px #E5484D; } .opt.no em { background: #B42318; } .opt.dim { opacity: .5; }
+
+/* story: camera view + shutter like a phone camera */
+.pic { position: absolute; left: 0; top: 0; width: 640px; height: 350px; border-radius: 36px; background: #000 center/cover; box-shadow: 0 12px 30px rgba(16,24,40,.22); }
+.pic i { position: absolute; width: 56px; height: 56px; border: 0 solid #fff; } .pic i:nth-child(1) { left: 60px; top: 40px; border-width: 6px 0 0 6px; } .pic i:nth-child(2) { right: 60px; top: 40px; border-width: 6px 6px 0 0; }
+.pic i:nth-child(3) { left: 60px; bottom: 40px; border-width: 0 0 6px 6px; } .pic i:nth-child(4) { right: 60px; bottom: 40px; border-width: 0 6px 6px 0; }
+.side { position: absolute; left: 676px; right: 0; top: 0; height: 350px; } .side p { margin: 0 0 20px; font-size: 32px; line-height: 1.35; } .side .btn { display: block; width: 100%; height: 106px; margin-bottom: 18px; }
+.shut { display: block; width: 168px; height: 168px; margin: 18px auto 0; border-radius: 84px; background: #fff; border: 10px solid #5B3FC4; box-shadow: inset 0 0 0 8px #fff, inset 0 0 0 80px #E9E4FB; color: #5B3FC4; } .cap { text-align: center; font-size: 30px; margin-top: 14px; font-weight: 500; }
+.dots { height: 30px; margin: 10px 0 26px; } .dots i { display: inline-block; width: 16px; height: 16px; border-radius: 8px; margin-right: 12px; background: rgba(120,134,156,.45); } .dots i.on { width: 44px; background: #7C5FE6; }
+.btn { border-radius: 32px; font-size: 34px; font-weight: 500; padding: 0 26px; background: #fff; color: #101828; box-shadow: 0 4px 14px rgba(16,24,40,.12); } .big .btn { font-size: 40px; } .btn svg { margin: -5px 14px 0 0; }
+.btn.pri { background: #5B3FC4; color: #fff; }
+
+#foot { position: absolute; left: 36px; right: 36px; bottom: 16px; height: 60px; line-height: 60px; font-size: 28px; } #foot svg { margin: -5px 12px 0 0; }
+#foot button { float: right; height: 60px; border-radius: 30px; background: transparent; color: inherit; border: 2px solid currentColor; font-size: 28px; padding: 0 26px 0 20px; }
+
+/* ---- idle and bye: the real Pepper ---- */
+#poster { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; display: none; }
+#poster .rob { position: absolute; right: 10px; top: 24px; width: 712px; height: 823px; background: url(design_img/pepper.png) center/contain no-repeat; }
+#poster .glow { position: absolute; right: -30px; top: 40px; width: 800px; height: 800px; border-radius: 400px; background: radial-gradient(circle, rgba(47,111,237,.20), rgba(47,111,237,0) 68%); }
+.bg-dark #poster .glow, .bg-mode #poster .glow { background: radial-gradient(circle, rgba(122,170,255,.34), rgba(122,170,255,0) 68%); }
+#poster h1 { position: absolute; left: 64px; top: 170px; width: 540px; margin: 0; font-size: 82px; line-height: 1.06; font-weight: 500; letter-spacing: -1px; } #poster p { position: absolute; left: 64px; top: 384px; width: 480px; margin: 0; font-size: 34px; line-height: 1.4; }
+#poster .chip { position: absolute; left: 64px; top: 560px; height: 92px; line-height: 92px; border-radius: 46px; padding: 0 40px 0 32px; font-size: 32px; font-weight: 500; background: #2F6FED; color: #fff; box-shadow: 0 10px 26px rgba(47,111,237,.35); } #poster .chip svg { margin: -5px 14px 0 0; }
+#poster .small { position: absolute; left: 64px; bottom: 34px; font-size: 28px; } #poster .small svg { margin: -5px 12px 0 0; }
+.rframe { position: absolute; left: 56px; right: 56px; top: 130px; bottom: 182px; border: 3px dashed #98A2B3; border-radius: 28px; background: #F5F7FA; color: #475467; font-size: 32px; line-height: 1.4; padding-top: 96px; }
+#tapall { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background: transparent; }
+.s-idle #bar, .s-idle #top, .s-idle #main, .s-idle #foot, .s-bye #bar, .s-bye #top, .s-bye #main, .s-bye #foot { display: none; } .s-idle #poster, .s-bye #poster { display: block; }
+.s-home #homebtn { display: none; }
+
+/* ---- pop-up sheet ---- */
+#pop { position: absolute; left: 0; top: 0; width: 1280px; height: 800px; background: rgba(8,14,26,.62); display: none; }
+#pop div.box { position: absolute; left: 170px; top: 110px; width: 940px; height: 580px; border-radius: 48px; padding: 44px 56px; text-align: center; background: #fff; color: #101828; box-shadow: 0 30px 80px rgba(0,0,0,.4); }
+#pop .tile { position: static; display: inline-block; width: 100px; height: 100px; line-height: 92px; border-radius: 30px; background: #E8F0FE; color: #2F6FED; } #pop .tile.red { background: #FDECEC; color: #B42318; }
+#pop h2 { margin: 18px 0 14px; font-size: 44px; line-height: 1.16; font-weight: 500; } #pop p { margin: 0; font-size: 30px; line-height: 1.4; color: #475467; }
+#pop .two { position: absolute; left: 56px; right: 56px; bottom: 44px; height: 112px; } #pop .two .btn { background: #EAEDF2; box-shadow: none; } #pop .two .yes { background: #2F6FED; color: #fff; } #pop .two .bad { background: #B42318; color: #fff; }
+#pop input { width: 100%; height: 104px; margin-top: 8px; font-size: 44px; padding: 0 30px; text-align: center; border: 3px solid #98A2B3; border-radius: 28px; background: #fff; color: #101828; }
+
+/* ---- test panel (not part of the tablet) ---- */
+#panel { padding: 12px 16px 24px; font: 15px/1.4 Arial, sans-serif; background: #05080F; } #panel h3 { margin: 9px 0 5px; font-size: 15px; } #panel p { margin: 0; color: #C4CCE2; }
+#panel button { font-size: 15px; min-height: 42px; margin: 0 6px 6px 0; padding: 0 12px; border: 1px solid #5B6B99; border-radius: 10px; background: #18244A; color: #fff; } #panel button.on { background: #fff; color: #07122B; }
+#show { position: fixed; right: 0; bottom: 0; width: 60px; height: 60px; opacity: .35; background: transparent; color: #2F6FED; display: none; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage" class="s-idle st-idle">
+  <div id="poster"></div>
+  <div id="bar"><button id="homebtn" class="w" data-a="home"><svg class="ic" width="34" height="34" viewBox="0 0 24 24"><path d="M3 11L12 3l9 8M5 10v10h5v-6h4v6h5V10"/></svg>Home</button><div id="title"></div>
+    <button id="bigbtn" class="w" data-a="big"></button><div id="who"></div></div>
+  <div id="top"><div id="face"><i class="fu"></i><i class="fo"></i><i class="fb"></i></div>
+    <div id="sign"><span id="bars"><i></i><i></i><i></i><i></i></span><span id="signtext"></span></div>
+    <div id="line" class="w"><span id="linetext"></span></div></div>
+  <div id="main"></div>
+  <div id="foot"><button data-a="forget"><svg class="ic" width="32" height="32" viewBox="0 0 24 24"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>Forget me</button><svg class="ic" width="34" height="34" viewBox="0 0 24 24"><path d="M3 8h4l2-3h6l2 3h4v12H3zM8.5 13.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0"/></svg>Camera on. Nothing is recorded.</div>
+  <div id="pop"></div>
+</div></div>
+<div id="panel"></div>
+<button id="show">test</button>
+
+<script>
+(function () {
+function el(id) { return document.getElementById(id); }
+
+/* ================= fake data ================= */
+var NAME = "Anna";
+var KIND = {                                   // same steps for everyone, only the words change
+  child: {label: "Playful (agent_3)", start: "Yay, quiz time! Are you ready?", right: "Woohoo, you are a star!", wrong: "Oops, tricky one! It's {a}.",
+          end: "Ta-da! {s} out of 3! High five, in our heads!", talk: "Ooh, I love chatting! Ask me anything!", story: "Story time! Show me a thing you have with you!",
+          open: "Once upon a time, zoom! There was a tiny red car with a very big dream.", bye: "Bye bye! Come back and play!"},
+  adult: {label: "Casual (agent_2)", start: "Nice, let's do a quick quiz!", right: "Yes, you got it!", wrong: "Close! It's {a}.",
+          end: "That's {s} out of 3. Good game!", talk: "Sure, let's chat. What would you like to know?", story: "Show me something you have with you, and I'll make a story.",
+          open: "There was once a small red car that wanted to see the sea.", bye: "Okay, catch you later!"},
+  older: {label: "Calm (agent_1)", start: "With pleasure. I will ask you three questions. Take your time.", right: "Yes, that is correct. Well done.", wrong: "Good try. The correct answer is {a}.",
+          end: "Thank you for playing. You had {s} out of 3 correct.", talk: "I am happy to talk with you. What would you like to know?", story: "Please show me something you have with you. I will tell you a story about it.",
+          open: "Many years ago, a small red car began a long journey to the sea.", bye: "Thank you for your visit. Goodbye!"}
+};
+var TALK = [["What can you do?", "I can chat, play a quiz, and tell you a story about something you show me."],
+            ["Tell me about the lab", "This is the FAPS lab at FAU Erlangen. People here work with robots like me."],
+            ["How do you see me?", "I have a camera. It shows me who looks at me and whose lips move."]];
+var QUIZ = [{q: "Which one is called the Red Planet?", o: ["Mars", "Venus", "Jupiter"], r: 0},
+            {q: "How many legs does a spider have?", o: ["6", "8", "10"], r: 1},
+            {q: "Which animal is the tallest?", o: ["Elephant", "Horse", "Giraffe"], r: 2}];
+var PAGES = ["", "On a rainy day it got stuck. A friendly cloud pushed it gently up the hill.",
+             "At night it finally saw the sea, and the moon said: well done, little car."];
+
+/* ================= the flow ================= */
+var S = {scr: "idle", st: "idle", kind: "adult", known: false, asked: false, big: false, bg: "light", line: "", you: "", q: 0, score: 0, pick: -1, step: 0, pop: ""};
+var timer = null;
+var SIGN = {listening: "Speak now", thinking: "Let me think", speaking: "Speaking", error: "Please say it again or tap", connecting: "One moment, I am connecting", idle: ""};
+function L() { return KIND[S.kind]; }
+function later(f, ms) { clearTimeout(timer); timer = setTimeout(f, ms); }
+function say(text, after) {                    // robot speaks -> then listens (a tap may interrupt)
+  S.line = text; S.st = "speaking"; draw();
+  later(function () { if (after) { after(); } else { S.st = "listening"; draw(); } }, Math.min(4200, 1100 + text.length * 32));
+}
+function think(f) { S.st = "thinking"; draw(); later(f, 1300); }
+
+var A = {
+  idle: function () { clearTimeout(timer); S.scr = "idle"; S.st = "idle"; S.pop = ""; S.asked = false; S.known = false; S.big = false; draw(); },
+  start: function () { S.scr = "home"; S.you = "";
+    say(S.known ? "Welcome back, " + NAME + "! Want to talk, play, or hear a story?" : "Hi, I'm Pepper, the robot of this lab. Do you want to talk, play a game, or hear a story?"); },
+  home: function () { S.scr = "home"; S.pop = ""; say("What would you like: talk, play, or a story?"); },
+  talk: function () { S.scr = "talk"; S.you = ""; say(L().talk); },
+  ask: function (i) { S.you = TALK[i][0]; think(function () { say(TALK[i][1]); }); },
+  play: function () { S.scr = "play"; S.q = 0; S.score = 0; S.pick = -1; say(L().start + " " + QUIZ[0].q); },
+  answer: function (k) {
+    if (S.pick >= 0) { return; }
+    var q = QUIZ[S.q]; S.pick = +k;
+    if (S.pick === q.r) { S.score++; }
+    say(S.pick === q.r ? L().right : L().wrong.replace("{a}", q.o[q.r]), function () {
+      if (S.q < 2) { S.q++; S.pick = -1; say(QUIZ[S.q].q); } else { A.next(L().end.replace("{s}", S.score)); }
+    });
+  },
+  story: function () { S.scr = "story"; S.step = 0; say(L().story); },
+  shot: function () { think(function () { S.step = 1; say("I see a red toy car. Is that right?"); }); },
+  tell: function () { S.step = 2; say(L().open); },
+  page: function () { if (S.step < 4) { S.step++; say(PAGES[S.step - 2]); } else { A.next("The end. I hope you liked it!"); } },
+  next: function (text) { S.scr = "next";
+    say((text || "That was fun!") + " What next?", S.known || S.asked ? null : function () { S.asked = true; S.pop = "consent"; S.st = "listening"; draw(); }); },
+  bye: function () { S.scr = "bye"; S.pop = ""; say(S.known ? "Bye " + NAME + ", see you next time!" : L().bye, function () { S.st = "listening"; S.pop = "rating"; draw(); }); },
+  rate: function () { S.pop = ""; S.line = "Thank you!"; S.st = "speaking"; draw(); later(A.idle, 2500); },      // real page: professor's rating.html sends feedback_done
+  big: function () { S.big = !S.big; draw(); },
+  no: function () { S.pop = ""; say("No problem, I won't remember you. What next?"); },
+  yes: function () { S.pop = "name"; draw(); },
+  fix: function () { S.pop = "type"; draw(); el("nm").focus(); },
+  saved: function () { if (el("nm") && el("nm").value.replace(/\s/g, "")) { NAME = el("nm").value.trim().slice(0, 20); }
+    S.pop = ""; S.known = true; say("Thank you, " + NAME + "! I'll remember you for 30 days. What next?"); },
+  forget: function () { S.pop = "forget"; draw(); },
+  close: function () { S.pop = ""; draw(); },
+  gone: function () { S.pop = ""; S.known = false; S.asked = true; say("Done, I forgot you. I won't remember you anymore."); },
+  unclear: function () { if (S.scr === "idle" || S.scr === "bye") { return; } S.st = "error"; S.line = "Sorry, I didn't catch that. Could you say it again?"; draw();
+    later(function () { S.st = "listening"; draw(); }, 5000); },
+  state: function (v) { clearTimeout(timer); if (S.scr === "idle" || S.scr === "bye") { S.scr = "home"; S.line = "What would you like: talk, play, or a story?"; } if (v === "error") { A.unclear(); clearTimeout(timer); } else { S.st = v; draw(); } },
+  kind: function (v) { S.kind = v; S.big = v === "older"; if (A[S.scr] && S.scr !== "idle") { A[S.scr](); } else if (S.scr === "idle") { draw(); } },
+  known: function (v) { S.known = v === "1"; S.asked = false; NAME = "Anna"; A.start(); },
+  consent: function () { S.known = false; S.scr = "next"; S.line = "That was fun! What next?"; clearTimeout(timer); S.st = "listening"; S.pop = "consent"; draw(); },
+  bg: function (v) { S.bg = v; draw(); },
+  back: function () { if (S.step > 2) { S.step--; say(S.step === 2 ? L().open : PAGES[S.step - 2]); } },
+  hide: function () { panelOn = false; fit(); }
+};
+
+/* ================= icons and drawing ================= */
+var IC = {home: "M3 11L12 3l9 8M5 10v10h5v-6h4v6h5V10", chat: "M4 5h16v11H10l-5 4v-4H4zM8 9h8M8 12h5", quiz: "M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17.5v.1M3 12a9 9 0 1 0 18 0a9 9 0 1 0-18 0", book: "M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1c3-2 6-2 9-1V5c-3-1-6-1-9 1zM12 6v14",
+  cam: "M3 8h4l2-3h6l2 3h4v12H3zM8.5 13.5a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0", ok: "M4 12.5l5.5 5.5L20 7", no: "M6 6l12 12M18 6L6 18", go: "M9 5l7 7l-7 7", back: "M15 5l-7 7l7 7", bin: "M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5", text: "M2 19L8 5l6 14M4.2 14h7.6M15 19l3.500-8l3.500 8M16.200 16.500h4.600",
+  user: "M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0M4 21c0-5 4-7 8-7s8 2 8 7", tap: "M9 12V5.500a1.500 1.500 0 0 1 3 0V11l5.500 1.200a2 2 0 0 1 1.500 2.300L18 21h-8l-4.500-6a1.500 1.500 0 0 1 2.300-1.800z", exit: "M14 4H5v16h9M10 12h11M17 8l4 4l-4 4", star: "M12 3l2.800 5.800l6.200.9l-4.500 4.400l1.100 6.200L12 17.300l-5.600 3l1.100-6.200L3 9.700l6.200-.9z", bot: "M5 8h14v11H5zM12 8V4M9 13v1M15 13v1M2 12v4M22 12v4", eye: "M2 12c3-5 6.500-7 10-7s7 2 10 7c-3 5-6.500 7-10 7s-7-2-10-7M9 12a3 3 0 1 0 6 0a3 3 0 1 0-6 0"};
+function ic(n, s) { return '<svg class="ic" width="' + s + '" height="' + s + '" viewBox="0 0 24 24" aria-hidden="true"><path d="' + IC[n] + '"/></svg>'; }
+function img(n) { return ' style="background-image:url(design_img/' + n + '.jpg)"'; }
+function btn(a, v, t, c) { return '<button class="btn ' + (c || "") + '" data-a="' + a + '" data-v="' + v + '">' + t + '</button>'; }
+function card(c, a, pic, icon, t, sub) { return '<button class="card ' + c + '" data-a="' + a + '"' + img(pic) + '><u></u><div class="tile">' + ic(icon, 44) + '</div><b>' + t + '</b><span>' + sub + '</span></button>'; }
+var CARDS = card("t", "talk", "card_talk", "chat", "Talk", "Ask me anything") + card("p", "play", "card_play", "quiz", "Play", "A short quiz") + card("s", "story", "card_story", "book", "Story", "Show me a thing");
+var PH = [["mars", "venus", "jupiter"], null, ["elephant", "horse", "giraffe"]], LI = ["bot", "home", "eye"];
+function esc(t) { return t.replace(/&/g, "&amp;").replace(/</g, "&lt;"); }
+function mainHtml() {
+  var h = "", i;
+  if (S.scr === "home") { return '<div class="row">' + CARDS + '</div>'; }
+  if (S.scr === "next") { return '<div class="row">' + CARDS + '<button class="card e" data-a="bye"><div class="tile">' + ic("exit", 42) + '</div><b>Finish</b><span>Bye for now</span></button></div>'; }
+  if (S.scr === "talk") {
+    for (i = 0; i < TALK.length; i++) { h += '<button data-a="ask" data-v="' + i + '"><div class="li">' + ic(LI[i], 34) + '</div>' + TALK[i][0] + '<div class="go">' + ic("go", 30) + '</div></button>'; }
+    return '<div class="you">' + (S.you ? '<i>You said</i><b>' + S.you + '</b>' : '<i>Say it, or tap a question</i>') + '</div><div class="list w">' + h + '</div>';
+  }
+  if (S.scr === "play") {
+    var q = QUIZ[S.q], seg = "";
+    for (i = 0; i < 3; i++) { seg += '<i class="' + (i <= S.q ? "on" : "") + '"></i>'; }
+    for (i = 0; i < 3; i++) {
+      var c = "", tag = "";
+      if (S.pick >= 0) { if (i === q.r) { c = "ok"; tag = "<em>" + ic("ok", 30) + "Correct</em>"; } else if (i === S.pick) { c = "no"; tag = "<em>" + ic("no", 30) + "Not this one</em>"; } else { c = "dim"; } }
+      h += '<button class="opt w ' + c + '" data-a="answer" data-v="' + i + '">' + (PH[S.q] ? '<div class="ph' + (S.q === 0 ? ' pl' : '') + '"' + img(PH[S.q][i]) + '></div><b>' + q.o[i] + '</b>' : '<b class="num">' + q.o[i] + '</b>') + tag + '</button>';
+    }
+    return '<div class="prog">Question ' + (S.q + 1) + ' of 3<div class="seg">' + seg + '</div><u>Score ' + S.score + '</u></div><div class="row" style="height:286px">' + h + '</div>';
+  }
+  if (S.scr === "story") {
+    if (S.step === 0) { return '<div class="pic"' + img("car") + '><i></i><i></i><i></i><i></i></div><div class="side"><p style="text-align:center">Hold your thing inside the frame</p><button class="shut" data-a="shot" aria-label="Take the picture">' + ic("cam", 64) + '</button><div class="cap">Take the picture</div></div>'; }
+    if (S.step === 1) { return '<div class="pic"' + img("car") + '></div><div class="side"><p>I see: a red toy car</p>' + btn("tell", "", ic("ok", 38) + "Yes, tell the story", "pri") + btn("story", "", ic("cam", 38) + "No, try again") + '</div>'; }
+    for (i = 2; i < 5; i++) { h += '<i class="' + (i === S.step ? "on" : "") + '"></i>'; }
+    return '<div class="pic"' + img("car") + '></div><div class="side"><p style="margin:0">Part ' + (S.step - 1) + ' of 3</p><div class="dots">' + h + '</div>' + btn("page", "", S.step < 4 ? "Next part" : "The end", "pri") + (S.step > 2 ? btn("back", "", ic("back", 34) + "Back") : "") + '</div>';
+  }
+  return "";
+}
+function box(icon, red, h2, rest, l, r) { return '<div class="box"><div class="tile' + (red ? " red" : "") + '">' + ic(icon, 56) + '</div><h2>' + h2 + '</h2>' + rest + '<div class="two"><div class="row">' + l + r + '</div></div></div>'; }
+function popHtml() {
+  if (S.pop === "consent") { return box("user", 0, "May I remember your face and name for next time?", '<p>I only keep numbers, no photo, for 30 days.<br>You can say "forget me" at any time.</p>', btn("no", "", "No"), btn("yes", "", "Yes", "yes")); }
+  if (S.pop === "name") { return box("user", 0, esc(NAME) + ", did I get that right?", "<p>This is the name I heard.</p>", btn("fix", "", "No, change it"), btn("saved", "", "Correct", "yes")); }
+  if (S.pop === "type") { return box("user", 0, "Please type your name", '<input id="nm" aria-label="Your name" maxlength="20">', btn("no", "", "Cancel"), btn("saved", "", "Use this name", "yes")); }
+  if (S.pop === "rating") { return '<div class="box"><h2 style="margin-top:0">Thanks! Two short questions, please:</h2><div class="rframe">The professor\'s rating page opens here<br>(placeholder in this sample)</div><div class="two"><div class="row">' + btn("rate", "", "Close") + btn("rate", "", "Rating sent", "yes") + "</div></div></div>"; }
+  if (S.pop === "forget") { return box("bin", 1, "Shall I forget you?", "<p>I will delete your name and what I know about your face.</p>", btn("close", "", "No, keep it"), btn("gone", "", "Yes, forget me", "bad")); }
+  return "";
+}
+function posterHtml() {
+  var P = '<div class="glow"></div><div class="rob"><div class="lid"></div></div>';
+  if (S.scr === "bye") {
+    return P + '<h1>' + esc(S.line) + '</h1>';
+  }
+  return P + '<h1>Look at me to start</h1><p>We can talk, play a quiz, or make a story together.</p><div class="chip">' + ic("tap", 40) + 'Or tap the screen</div><div class="small">' + ic("cam", 34) + 'Camera on. Nothing is recorded.</div><button id="tapall" data-a="start" aria-label="Start"></button>';
+}
+var last = {};
+function put(id, html) { if (last[id] !== html) { last[id] = html; el(id).innerHTML = html; } }   // redraw only when changed, so taps are not lost
+function draw() {
+  el("stage").className = "s-" + S.scr + " st-" + S.st + " bg-" + S.bg + (S.big ? " big" : "");
+  el("title").textContent = {home: "Hello", talk: "Talk", play: "Quiz", story: "Story", next: "What next?"}[S.scr] || "";
+  el("who").textContent = S.known ? NAME : "";
+  put("bigbtn", ic("text", 36) + (S.big ? "Smaller" : "Bigger"));
+  el("signtext").textContent = SIGN[S.st]; el("linetext").textContent = S.line;
+  put("main", mainHtml()); put("poster", S.scr === "idle" || S.scr === "bye" ? posterHtml() : "");
+  put("pop", popHtml()); el("pop").style.display = S.pop ? "block" : "none";
+  drawPanel();
+}
+
+/* ================= test panel ================= */
+var panelOn = location.hash !== "#tablet";
+function drawPanel() {
+  function g(t, a, list, cur) { var h = "<h3>" + t + "</h3>"; for (var i = 0; i < list.length; i++) { h += '<button data-a="' + (a || list[i][0]) + '" data-v="' + list[i][0] + '"' + (cur === list[i][0] ? ' class="on"' : "") + '>' + list[i][1] + '</button>'; } return h; }
+  put("panel", '<p>Test panel with fake data. Not on the robot.</p>' +
+    g("Go to screen", "", [["idle", "Idle"], ["start", "Home"], ["talk", "Talk"], ["play", "Play"], ["story", "Story"], ["next", "What next"], ["consent", "Consent"], ["bye", "Bye"]], {home: "start"}[S.scr] || S.scr) +
+    g("Robot state", "state", [["listening", "Listening"], ["thinking", "Thinking"], ["speaking", "Speaking"], ["error", "Not understood"], ["connecting", "Connecting"]], S.st) +
+    g("Background", "bg", [["light", "Same, light"], ["dark", "Same, dark"], ["mode", "Colour per mode"]], S.bg) +
+    g("Agent style", "kind", [["child", KIND.child.label], ["adult", KIND.adult.label], ["older", KIND.older.label]], S.kind) +
+    g("Visitor", "known", [["0", "New"], ["1", "Known (Anna)"]], S.known ? "1" : "0") + '<h3>View</h3><button data-a="hide">Tablet only</button>');
+}
+function fit() {
+  var W = document.documentElement.clientWidth, H = window.innerHeight, side = panelOn && W >= 1000, w = side ? W - 270 : W;
+  var k = Math.min(w / 1280, panelOn && !side ? 9 : H / 800);
+  el("stage").style.webkitTransform = el("stage").style.transform = "scale(" + k + ")";
+  el("wrap").style.width = 1280 * k + "px"; el("wrap").style.height = 800 * k + "px";
+  el("wrap").style.cssFloat = side ? "left" : "none"; el("wrap").style.margin = panelOn ? "0" : "0 auto";
+  el("panel").style.display = panelOn ? "block" : "none"; el("panel").style.marginLeft = side ? 1280 * k + "px" : "0";
+  el("show").style.display = panelOn ? "none" : "block";
+}
+document.addEventListener("click", function (e) {
+  var b = e.target;
+  while (b && b !== document && !(b.getAttribute && b.getAttribute("data-a"))) { b = b.parentNode; }
+  if (b && b !== document && A[b.getAttribute("data-a")]) { A[b.getAttribute("data-a")](b.getAttribute("data-a") === "next" ? "" : b.getAttribute("data-v")); }
+});
+el("show").onclick = function () { panelOn = true; fit(); };
+window.addEventListener("resize", fit);
+if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches)) {   // one slow timer, light for the old tablet
+  var n = 0; setInterval(function () { n++; el("stage").classList.toggle("tick", n % 2 === 0); el("stage").classList.toggle("blink", n % 15 === 0); }, 280);
+}
+/* ================= LIVE: /status in, /cmd out  (open /visitor?mock for the fake data) ================= */
+if (location.pathname.indexOf("/visitor") === 0 && location.search !== "?mock") {
+  panelOn = false;
+  el("show").style.visibility = "hidden";
+  var tapPop = "", rateClosed = false, poster0 = posterHtml, pop0 = popHtml;
+  var STATE = {LISTENING: "listening", THINKING: "thinking", SPEAKING: "speaking"};
+  var send = function (cmd, value) {
+    var req = new XMLHttpRequest();
+    req.open("POST", "/cmd");
+    req.send(JSON.stringify({cmd: cmd, value: value === undefined ? null : value}));
+  };
+  var lastOf = function (turns, who) {
+    for (var i = turns.length - 1; i >= 0; i--) { if (turns[i][0] === who) { return turns[i][1]; } }
+    return "";
+  };
+
+  // 1. taps -> /cmd
+  A.talk  = function () { send("mode", "talk"); };
+  A.play  = function () { send("mode", "play"); };
+  A.story = function () { send("mode", "story"); };
+  A.home  = function () { send("home"); };
+  A.bye   = function () { send("type", "goodbye"); };
+  A.ask    = function (i) { send("type", TALK[i][0]); };
+  A.answer = function (k) { send("type", QUIZ[S.q].o[k]); };
+  A.yes = function () { send("answer", "yes"); };
+  A.no  = function () { if (S.pop === "type") { tapPop = ""; send("forget"); } else { send("answer", "no"); } };
+  A.fix = function () { tapPop = "type"; };
+  A.saved = function () {
+    if (S.pop === "name") { send("name_ok"); return; }
+    if (el("nm").value.replace(/\s/g, "")) { send("name_set", el("nm").value); tapPop = ""; }
+  };
+  A.forget = function () { tapPop = "forget"; };
+  A.close  = function () { tapPop = ""; };
+  A.gone   = function () { tapPop = ""; send("forget"); };
+  A.rate   = function () { rateClosed = true; send("rating", "done"); };
+  window.addEventListener("message", function (e) {              // professor's rating page: sent or skipped
+    if (e.data && e.data.type === "feedback_done") { A.rate(); }
+  });
+
+  // 2. what looks different from the sample
+  posterHtml = function () {                                     // no tap-to-start yet (comes with the engagement score)
+    return poster0().replace(/<div class="chip">.*?<\/div>/, "").replace(/<button id="tapall".*?<\/button>/, "");
+  };
+  popHtml = function () {
+    if (S.pop === "yesno") { return box("user", 0, esc(S.line), "", btn("no", "", "No"), btn("yes", "", "Yes", "yes")); }
+    if (S.pop === "rating") {
+      return '<div class="box" style="top:40px;height:720px"><iframe title="Rating" src="http://' + location.hostname +
+        ':5000/" style="width:100%;height:500px;border:0"></iframe><div class="two"><div class="row">' + btn("rate", "", "Close") + '</div></div></div>';
+    }
+    return pop0();
+  };
+
+  // 3. /status -> screen, robot state, pop-up
+  var poll = function () {
+    var req = new XMLHttpRequest();
+    req.open("GET", "/status");
+    req.onload = function () {
+      var s = JSON.parse(req.responseText), turns = s.turns || [], p = s.person || {}, you = lastOf(turns, "you");
+      S.known = p.mode === "known" && !!p.name;
+      if (S.known) { NAME = p.name; }
+      if (s.name_check && s.consent === "confirm") { NAME = s.name_check; }
+      S.line = lastOf(turns, "robot") || "Hello!";
+      S.you = esc(you.length > 55 ? you.slice(0, 55) + "..." : you);
+      S.st = STATE[s.state] || "idle";
+      if (S.st === "listening" && /^(Sorry, (I didn't|which|could)|I heard ")/.test(S.line)) { S.st = "error"; }   // red ring: please repeat
+      if (!s.rating_open) { rateClosed = false; }
+
+      if (s.rating_open && !rateClosed) { S.scr = "bye"; }
+      else if (s.state === "WAITING") { S.scr = "idle"; tapPop = ""; if (S.big) { S.big = false; } }
+      else if (s.mode === "play" && s.quiz) {
+        S.scr = "play"; S.q = s.quiz.i; S.score = s.quiz.score; S.pick = -1;
+        QUIZ[S.q] = {q: s.quiz.q, o: s.quiz.options, r: -1};
+      }
+      else if (s.mode) { S.scr = "talk"; }                       // story: same screen until the camera part is built
+      else { S.scr = you ? "next" : "home"; }
+
+      S.pop = S.scr === "bye" ? "rating" : S.scr === "idle" ? "" : tapPop ? tapPop :
+              s.consent === "asked" ? "consent" : s.consent === "name" ? "type" : s.consent === "confirm" ? "name" :
+              (s.renew === "asked" || String(p.mode).indexOf("ask:") === 0) ? "yesno" : "";
+      el("linetext").style.fontSize = S.line.length > 150 ? "27px" : "";      // long answers still fit
+      draw();
+    };
+    req.onerror = function () { S.st = "connecting"; draw(); };
+    req.send();
+  };
+  setInterval(poll, 300);
+  poll();
+}
+var h0 = location.hash.slice(1);
+var bgm = h0.split("-")[1]; h0 = h0.split("-")[0]; if (bgm) { S.bg = bgm; }      // e.g. #play-dark
+if (h0 && h0 !== "tablet" && A[h0] && /^(start|talk|play|story|next|consent|bye)$/.test(h0)) { A[h0](""); } else { draw(); }
+fit();
+})();
+</script>
+</body>
+</html>

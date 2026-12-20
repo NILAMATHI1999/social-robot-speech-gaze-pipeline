@@ -1,0 +1,207 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280">
+<title>Robot flow (sample)</title>
+<style>
+  /* SAMPLE ONLY: fake data plays a scenario in a loop, to judge the design before it is wired to /status.
+     Colours: every block answers one yes/no question (looking? partner? understood?) -> green = yes, red = no.
+     The decision travels block by block (white pulse = "the decision is here now"). */
+  :root { --bg:#10141c; --card:#1a2030; --line:#2b3347; --text:#e6e9f0; --dim:#8a93a6;
+          --idle:#3a4256; --yes:#22a559; --no:#e04848; }
+  html, body { margin:0; background:var(--bg); color:var(--text); font-family:"Helvetica Neue", Arial, sans-serif; }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 24px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:20px; margin:0; font-weight:700; }
+  #state { font-size:16px; padding:6px 14px; border-radius:14px; background:var(--idle); }
+  .legend span { display:inline-block; margin-left:16px; font-size:13px; color:var(--dim); }
+  .legend i { display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:6px; vertical-align:-1px; }
+
+  /* lanes: camera and microphone run side by side, meet at "Partner?", then the answer lane */
+  #flow { padding:18px 24px 8px; }
+  .lane { display:flex; align-items:stretch; gap:8px; margin-bottom:12px; }
+  .lanename { width:92px; flex:0 0 auto; font-size:13px; color:var(--dim); padding-top:12px; text-transform:uppercase; letter-spacing:.06em; }
+  .block { flex:1; min-width:0; background:var(--card); border:2px solid var(--idle); border-radius:14px; padding:10px 12px;
+           transition:border-color .3s, background .3s, opacity .3s; position:relative; }
+  .block .q    { font-size:12px; color:var(--dim); }
+  .block .name { font-size:14px; font-weight:600; margin-top:1px; }
+  .block .val  { font-size:18px; font-weight:700; margin-top:5px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .block .rule { font-size:12px; color:var(--dim); margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .block .ms   { position:absolute; top:8px; right:10px; font-size:11px; color:var(--dim); }
+  .yes  { border-color:var(--yes); background:#15301f; }
+  .no   { border-color:var(--no);  background:#381a1d; }
+  .skip { opacity:.3; }
+  .now  { animation:now .8s ease-in-out 2; }
+  @keyframes now { 50% { box-shadow:0 0 0 4px #ffffffaa; } }
+  .arrow { flex:0 0 16px; align-self:center; color:var(--idle); font-size:20px; font-weight:700; text-align:center; transition:color .3s; }
+  .a-yes { color:var(--yes); }
+  .a-no  { color:var(--no); }
+  .merge { margin-left:100px; font-size:13px; color:var(--dim); margin-bottom:8px; }
+
+  /* bottom: why (the decision in words, appears step by step) + the raw JSON from /status */
+  #bottom { display:flex; gap:16px; padding:6px 24px 22px; }
+  #why, #jsonbox { background:var(--card); border-radius:14px; padding:14px 16px; }
+  #why { flex:1.3; }
+  #jsonbox { flex:1; }
+  #json { font-family:"DejaVu Sans Mono", monospace; font-size:12px; white-space:pre; color:#b9c3d6; max-height:280px; overflow:auto; }
+  h2 { font-size:13px; color:var(--dim); margin:0 0 10px; font-weight:600; text-transform:uppercase; letter-spacing:.06em; }
+  #whylist div { font-size:16px; line-height:1.55; }
+  #whylist .yes-t { color:#7ee2a2; } #whylist .no-t { color:#ff8b8b; }
+  #history { margin-top:12px; border-top:1px solid var(--line); padding-top:10px; font-size:13px; color:var(--dim); line-height:1.6; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Robot flow – why did it decide?</h1>
+  <div class="legend">
+    <span><i style="background:var(--yes)"></i>yes / passed</span>
+    <span><i style="background:var(--no)"></i>no / stopped</span>
+    <span><i style="background:var(--idle)"></i>not reached</span>
+    <span><i style="background:var(--idle);opacity:.3"></i>skipped</span>
+    <span><i style="background:transparent;box-shadow:0 0 0 2px #fff"></i>decision is here now</span>
+  </div>
+  <div id="state">IDLE</div>
+</header>
+
+<div id="flow">
+  <div class="lane">
+    <div class="lanename">Camera</div>
+    <div class="block" id="b_people"><div class="ms"></div><div class="q">Someone there?</div><div class="name">1 People</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_track"><div class="ms"></div><div class="q">Same person?</div><div class="name">2 Tracker</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_gaze"><div class="ms"></div><div class="q">Looking at me?</div><div class="name">3 Gaze</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_trigger"><div class="ms"></div><div class="q">Start talking?</div><div class="name">4 Trigger</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_pid"><div class="ms"></div><div class="q">Do I know them?</div><div class="name">5 Person ID</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_live"><div class="ms"></div><div class="q">Real person?</div><div class="name">6 Liveness</div><div class="val"></div><div class="rule"></div></div>
+  </div>
+  <div class="lane">
+    <div class="lanename">Microphone</div>
+    <div class="block" id="b_vad"><div class="ms"></div><div class="q">Someone speaking?</div><div class="name">7 Voice detect</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_lips"><div class="ms"></div><div class="q">Partner's lips moving?</div><div class="name">8 Lips</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_partner"><div class="ms"></div><div class="q">Is it the partner?</div><div class="name">9 Partner</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_whisper"><div class="ms"></div><div class="q">Words understood?</div><div class="name">10 Whisper</div><div class="val"></div><div class="rule"></div></div>
+  </div>
+  <div class="merge">camera (3, 5, 6) + microphone (8) meet at 9 → only the partner's words go on ↓</div>
+  <div class="lane">
+    <div class="lanename">Answer</div>
+    <div class="block" id="b_understand"><div class="ms"></div><div class="q">Command found?</div><div class="name">11 Understand</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_llm"><div class="ms"></div><div class="q">Answer ready?</div><div class="name">12 LLM</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_voice"><div class="ms"></div><div class="q">Robot speaks?</div><div class="name">13 Voice</div><div class="val"></div><div class="rule"></div></div><div class="arrow">›</div>
+    <div class="block" id="b_memory"><div class="ms"></div><div class="q">Memory open?</div><div class="name">14 Memory</div><div class="val"></div><div class="rule"></div></div>
+  </div>
+</div>
+
+<div id="bottom">
+  <div id="why"><h2>Why – this sentence, step by step</h2><div id="whylist"></div><div id="history"></div></div>
+  <div id="jsonbox"><h2>JSON from /status</h2><div id="json"></div></div>
+</div>
+
+<script>
+// ---------- fake scenario (later: the same fields come from chat_demo's /status every 300 ms) ----------
+// each block: [y = yes / n = no / s = skipped / "" = not reached, value, rule]
+var IDS = ["people","track","gaze","trigger","pid","live","vad","lips","partner","whisper","understand","llm","voice","memory"];
+var RULE = {gaze:"LOOK = within 15° of the robot", trigger:"3 LOOKs in a row + face on a head", pid:"known ≥ 0.40 · ask ≥ 0.30",
+            live:"blink, or 2 lip sentences", lips:"partner if ≥ 50 %", memory:"only after the liveness check"};
+
+var scenes = [
+  {state:"IDLE", path:["people","track","gaze"],
+   b:{people:["y","2 people"], track:["y","IDs 1, 4"], gaze:["n","1: AWAY · 4: AWAY"]},
+   why:[["y","2 people in view."], ["n","Nobody looks at the robot → robot stays quiet."]]},
+  {state:"GREET", path:["gaze","trigger","pid","live","voice"],
+   b:{people:["y","2 people"], track:["y","IDs 1, 4"], gaze:["y","1: LOOK 3/3"], trigger:["y","TRIGGER 1","head = yes"],
+      pid:["y","K1 Nila 0.87","≥ 0.40 → known"], live:["n","not yet","memory locked"], voice:["y","“Hey Nila, back again!”"]},
+   ms:{gaze:"62 ms", pid:"38 ms", voice:"0.4 s"},
+   why:[["y","Person 1 looked 3 times in a row, face on a head → TRIGGER."], ["y","Person ID: K1 Nila, 0.87 ≥ 0.40 → greet by name."],
+        ["n","Liveness not checked yet → memory stays locked."], ["y","Robot greets by name."]]},
+  {state:"LOCKED", path:["vad","lips","partner","whisper","understand","llm","voice"],
+   b:{people:["y","2 people"], track:["y","IDs 1, 4"], gaze:["y","1: LOOK"], trigger:["s","partner locked"], pid:["y","K1 Nila"],
+      live:["n","1 / 2 lip sentences"], vad:["y","speech 2.4 s"], lips:["y","1: 100 % · 4: 0 %"], partner:["y","PARTNER 1","only one speaking"],
+      whisper:["y","“Who is the father of nation?”"], understand:["n","no command","normal question → LLM"], llm:["y","answer ready"], voice:["y","speaking…"]},
+   ms:{lips:"0.6 s", whisper:"1.8 s", llm:"1.2 s"},
+   why:[["y","Speech 2.4 s heard."], ["y","Lips: person 1 = 100 %, person 4 = 0 %."], ["y","→ person 1 is the partner (LOCKED)."],
+        ["y","Whisper: “Who is the father of nation?”"], ["n","No command (yes / no / forget) → goes to the LLM."], ["y","LLM answered → robot speaks."]]},
+  {state:"LOCKED", path:["vad","lips","partner","whisper","understand","llm","voice"],
+   b:{people:["y","2 people"], track:["y","IDs 1, 4"], gaze:["n","1: AWAY · 4: LOOK"], trigger:["s","partner locked"], pid:["y","K1 Nila"],
+      live:["n","1 / 2 lip sentences"], vad:["y","speech 1.6 s"], lips:["n","1: 0 %","< 50 %"], partner:["n","NOT the partner","person 4 talked"],
+      whisper:["s","not run","saves 1.7 s"], understand:["s",""], llm:["s",""], voice:["s","quiet"]},
+   ms:{lips:"0.5 s"},
+   why:[["y","Speech 1.6 s heard."], ["n","Partner's lips = 0 % < 50 %."], ["n","→ someone else talked (person 4). Stopped at block 9."],
+        ["n","No Whisper, robot stays quiet."]]},
+  {state:"LOCKED", path:["vad","lips","partner","live","memory","whisper","understand","llm","voice"],
+   b:{people:["y","2 people"], track:["y","IDs 1, 4"], gaze:["y","1: LOOK"], trigger:["s","partner locked"], pid:["y","K1 Nila"],
+      live:["y","2 / 2 lip sentences","real person"], vad:["y","speech 2.3 s"], lips:["y","1: 100 %"], partner:["y","PARTNER 1"],
+      whisper:["y","“How many states in India?”"], understand:["n","no command"], llm:["y","answer ready"], voice:["y","speaking…"],
+      memory:["y","unlocked","2 recaps loaded"]},
+   why:[["y","Lips 100 % → still the partner."], ["y","2nd lip-confirmed sentence → real person."], ["y","→ memory unlocked (silently)."],
+        ["y","LLM now knows last time's topic."]]},
+  {state:"LOCKED", path:["vad","lips","partner","whisper","understand","llm","voice"],
+   b:{people:["y","2 people"], track:["y","IDs 1, 4"], gaze:["y","1: LOOK"], trigger:["s","partner locked"], pid:["y","K1 Nila"],
+      live:["y","real person"], vad:["y","speech 1.8 s"], lips:["y","1: 100 %"], partner:["y","PARTNER 1"],
+      whisper:["n","“me.”","first word lost?"], understand:["n","no command found"], llm:["s","not needed"], voice:["y","“I heard “me.” …”"],
+      memory:["y","unlocked"]},
+   why:[["y","Partner speaking (lips 100 %)."], ["n","Whisper heard only “me.”"], ["n","→ not a command."], ["y","Robot says what it heard and asks again."]]},
+  {state:"UNLOCK", path:["people","gaze","voice","memory"],
+   b:{people:["y","1 person"], track:["y","ID 4"], gaze:["n","1: no face 5 s","face gone ≥ 5 s"],
+      voice:["y","“Okay, catch you later!”"], memory:["y","recap saved"]},
+   why:[["n","Partner's face gone for 5 s → conversation ends."], ["y","Robot says goodbye."], ["y","Memory: recap saved for K1."]]}
+];
+
+var STEP_MS = 450, HOLD_MS = 3000;           // one block every 0.45 s, then hold the result 3 s
+var STATE_COL = {IDLE:"#3a4256", GREET:"#3b82f6", LOCKED:"#22a559", UNLOCK:"#e04848"};
+var hist = [];
+
+function el(id) { return document.getElementById(id); }
+function cls(c) { return c === "y" ? "yes" : c === "n" ? "no" : c === "s" ? "skip" : ""; }
+
+function paint(id, d, ms, now) {
+  var box = el("b_" + id), c = cls(d[0]);
+  box.className = "block " + c + (now ? " now" : "");
+  box.querySelector(".val").textContent = d[1] || "—";
+  box.querySelector(".rule").textContent = d[2] || RULE[id] || "";
+  box.querySelector(".ms").textContent = ms || "";
+  var a = box.previousElementSibling;                  // the arrow in front of this block takes the same colour
+  if (a && a.className.indexOf("arrow") === 0) { a.className = "arrow" + (c === "yes" ? " a-yes" : c === "no" ? " a-no" : ""); }
+}
+
+function play(i) {
+  var s = scenes[i], ms = s.ms || {}, status = {state:s.state, blocks:{}};
+  for (var k = 0; k < IDS.length; k++) {                // blocks not on this path: shown at once
+    var id = IDS[k], d = s.b[id] || ["", ""];
+    status.blocks[id] = {answer: {y:"yes", n:"no", s:"skipped"}[d[0]] || "not reached", value:d[1] || ""};
+    paint(id, s.path.indexOf(id) >= 0 ? ["", "…"] : d, "", false);
+  }
+  el("state").textContent = s.state;
+  el("state").style.background = STATE_COL[s.state];
+  el("whylist").innerHTML = "";
+  el("json").textContent = JSON.stringify(status, null, 2);
+
+  s.path.forEach(function (id, n) {                      // the decision travels along the path, one block after another
+    setTimeout(function () {
+      paint(id, s.b[id] || ["", ""], ms[id], true);
+      var w = s.why[Math.min(s.why.length - 1, Math.floor(n * s.why.length / s.path.length))];
+      var shown = el("whylist").children.length;
+      if (shown < s.why.length && s.why.indexOf(w) >= shown) {     // why lines appear in step with the blocks
+        for (var j = shown; j <= s.why.indexOf(w); j++) {
+          var line = document.createElement("div");
+          line.className = s.why[j][0] === "y" ? "yes-t" : "no-t";
+          line.textContent = (s.why[j][0] === "y" ? "✓ " : "✗ ") + s.why[j][1];
+          el("whylist").appendChild(line);
+        }
+      }
+    }, (n + 1) * STEP_MS);
+  });
+
+  var total = (s.path.length + 1) * STEP_MS;
+  setTimeout(function () {                                // make sure every why line is shown at the end
+    el("whylist").innerHTML = s.why.map(function (w) {
+      return '<div class="' + (w[0] === "y" ? "yes-t" : "no-t") + '">' + (w[0] === "y" ? "✓ " : "✗ ") + w[1] + "</div>"; }).join("");
+    hist.unshift(new Date().toLocaleTimeString() + "  " + s.state + ": " + s.why[s.why.length - 1][1]);
+    hist = hist.slice(0, 4);
+    el("history").innerHTML = hist.join("<br>");
+  }, total);
+  setTimeout(function () { play((i + 1) % scenes.length); }, total + HOLD_MS);
+}
+
+play(0);
+</script>
+</body>
+</html>

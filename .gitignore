@@ -47,3 +47,8 @@ memory/
 *.faces.json
 mvp/models/intent/
 mvp/models/intent/
+
+# visitor page photos (CC0, see CREDITS.txt)
+!mvp/web/design_img/*.jpg
+# age/mood guesses about people: private
+vision/age_mood_logs/

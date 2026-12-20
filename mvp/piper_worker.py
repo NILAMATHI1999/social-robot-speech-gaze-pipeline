@@ -9,7 +9,7 @@ import json
 import sys
 import wave
 
-from piper import PiperVoice
+from piper import PiperVoice, SynthesisConfig
 
 voice = PiperVoice.load(sys.argv[1])
 print("ready", flush=True)
@@ -17,6 +17,7 @@ print("ready", flush=True)
 for line in sys.stdin:
     job = json.loads(line)
     with wave.open(job["wav"], "wb") as wav_file:
-        voice.synthesize_wav(job["text"], wav_file)
+        cfg = SynthesisConfig(length_scale=job.get("speed"))       # style card: > 1 = slower speech, None = normal
+        voice.synthesize_wav(job["text"], wav_file, syn_config=cfg)
     print("done", flush=True)
 

@@ -1,0 +1,131 @@
+<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1280, user-scalable=no">  <!-- Pepper tablet 1280 x 800 -->
+<title>Pepper</title>
+<style>
+  /* style A: dark navy, bright cards, big round font. Look can change later; ids and /status fields stay. */
+  html, body { margin: 0; height: 100%; background: #0F1B3D; color: #fff;
+               font-family: "Arial Rounded MT Bold", "Trebuchet MS", Arial, sans-serif; }
+  .screen { display: none; box-sizing: border-box; width: 1280px; height: 800px; padding: 24px 40px 18px; flex-direction: column; gap: 20px; }
+  .face { background: #E8EEFF; border-radius: 40%; display: flex; align-items: center; justify-content: center; }
+  .eye  { background: #0F1B3D; border-radius: 20px; }
+  .bubble { background: #fff; color: #0F1B3D; border-radius: 28px 28px 28px 6px; padding: 18px 26px; font-size: 26px; line-height: 1.3; }
+  .cards { flex: 1; display: flex; gap: 26px; }
+  .card { flex: 1; border: 0; border-radius: 32px; color: #fff; text-align: left; padding: 30px; cursor: pointer;
+          display: flex; flex-direction: column; justify-content: flex-end; font-family: inherit; }
+  .card b { font-size: 46px; } .card span { font-size: 20px; margin-top: 8px; }
+  .bar { display: flex; align-items: center; gap: 18px; padding: 14px 18px; border-radius: 24px; }
+  .bar button { font: inherit; font-size: 20px; padding: 10px 20px; border: 0; border-radius: 16px; background: rgba(15,27,61,.3); color: #fff; }
+  #modetitle { flex: 1; font-size: 36px; }
+  .chip { padding: 8px 14px; border-radius: 999px; background: rgba(15,27,61,.3); font-size: 16px; }
+  #chat { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; overflow: hidden; }
+  .you   { align-self: flex-end; max-width: 70%; background: #1E2E5C; border-radius: 26px 26px 6px 26px; padding: 14px 22px; font-size: 22px; }
+  .robot { align-self: flex-start; max-width: 80%; background: #fff; color: #0F1B3D; border-radius: 26px 26px 26px 6px; padding: 16px 24px; font-size: 27px; }
+  .foot { display: flex; justify-content: space-between; align-items: center; font-size: 16px; color: #B8C4E6; }
+  .foot button { font: inherit; font-size: 15px; padding: 7px 16px; border: 2px solid #FCA5A5; border-radius: 14px; background: none; color: #FCA5A5; }
+</style>
+</head>
+<body>
+
+<!-- 1. IDLE: nobody greeted yet (state WAITING) -->
+<div class="screen" id="idle" style="align-items: center; justify-content: center;">
+  <div class="face" style="width: 300px; height: 230px; gap: 70px;">
+    <div class="eye" style="width: 44px; height: 22px;"></div><div class="eye" style="width: 44px; height: 22px;"></div>
+  </div>
+  <div style="font-size: 48px; margin-top: 30px;">Look at me to start</div>
+</div>
+
+<!-- 2. HOME: greeted, no mode yet -> robot bubble + 3 cards (a tap = partner + mode) -->
+<div class="screen" id="home">
+  <div style="display: flex; align-items: center; gap: 22px;">
+    <div class="face" style="width: 96px; height: 80px; gap: 20px;">
+      <div class="eye" style="width: 14px; height: 22px;"></div><div class="eye" style="width: 14px; height: 22px;"></div>
+    </div>
+    <div class="bubble" id="greet" style="flex: 1;"></div>
+  </div>
+  <div class="cards">
+    <button class="card" style="background: #0D9488;" onclick="send('mode', 'talk')"><b>Talk</b><span>Ask me about me, FAPS or Erlangen</span></button>
+    <button class="card" style="background: #EA580C;" onclick="send('mode', 'play')"><b>Play</b><span>A short quiz with me</span></button>
+    <button class="card" style="background: #6D28D9;" onclick="send('mode', 'story')"><b>Tell a Story</b><span>Show me a thing, I make a story</span></button>
+  </div>
+</div>
+
+<!-- 3. MODE: coloured bar (Home, title, partner chip) + the conversation -->
+<div class="screen" id="mode">
+  <div class="bar" id="bar">
+    <button onclick="send('home', null)">&lsaquo; Home</button>
+    <div id="modetitle"></div>
+    <div class="chip" id="partner"></div>
+  </div>
+  <div id="chat"></div>
+</div>
+
+<div class="foot" id="foot" style="position: fixed; left: 40px; right: 40px; bottom: 18px;">
+  <span id="hint">Camera on - nothing is recorded</span>
+  <button onclick="send('forget', null)">Forget me</button>
+</div>
+
+<script>
+var MODES = {talk: ["Talk", "#0D9488"], play: ["Play", "#EA580C"], story: ["Tell a Story", "#6D28D9"]};
+function el(id) { return document.getElementById(id); }
+
+function send(cmd, value) {                       // same /cmd as the old page's buttons
+  var req = new XMLHttpRequest();
+  req.open("POST", "/cmd");
+  req.send(JSON.stringify({cmd: cmd, value: value}));
+}
+
+function lastOf(turns, who) {
+  for (var i = turns.length - 1; i >= 0; i--) { if (turns[i][0] === who) { return turns[i][1]; } }
+  return "";
+}
+
+function show(id) {                               // exactly one screen visible
+  var all = ["idle", "home", "mode"];
+  for (var i = 0; i < all.length; i++) { el(all[i]).style.display = all[i] === id ? "flex" : "none"; }
+}
+
+function update() {
+  var req = new XMLHttpRequest();
+  req.open("GET", "/status");
+  req.onload = function () {
+    var s = JSON.parse(req.responseText);
+    var turns = s.turns || [];
+    var p = s.person || {};
+    if (s.state === "WAITING") {                  // nobody greeted -> idle
+      show("idle");
+      el("hint").textContent = "Camera on - nothing is recorded";
+    } else if (!s.mode) {                         // greeted, no mode yet -> 3 cards
+      show("home");
+      el("greet").textContent = lastOf(turns, "robot") || "Hello!";
+      el("hint").textContent = "Say it or tap it";
+    } else {                                      // in a mode -> bar + conversation
+      show("mode");
+      var m = MODES[s.mode] || [s.mode, "#0D9488"];
+      el("modetitle").textContent = m[0];
+      el("bar").style.background = m[1];
+      el("partner").textContent = p.mode === "known" && p.name ? "Partner: " + p.name : "Partner: you";
+      var html = "";
+      var last = turns.slice(-4);                 // last 4 lines fit the screen
+      for (var i = 0; i < last.length; i++) {
+        if (last[i][0] === "you" || last[i][0] === "robot") {
+          html += '<div class="' + last[i][0] + '"></div>';
+        }
+      }
+      el("chat").innerHTML = html;                // boxes first, then the text safely (no HTML from speech)
+      var boxes = el("chat").children, k = 0;
+      for (var j = 0; j < last.length; j++) {
+        if (last[j][0] === "you" || last[j][0] === "robot") { boxes[k].textContent = last[j][1]; k++; }
+      }
+      el("hint").textContent = "Say \"home\" any time";
+    }
+  };
+  req.send();
+}
+setInterval(update, 500);
+update();
+</script>
+</body>
+</html>

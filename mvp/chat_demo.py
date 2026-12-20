@@ -36,7 +36,7 @@ from avatar import avatar_svg             # profile picture without a photo: col
 import echo_demo                     # same microphone, VAD and Piper code as echo_demo.py
 from echo_demo import LOG_DIR, SAMPLE_RATE, record_sentence, speak, start_mic, start_piper, stop_mic
 
-OPENAI_URL = "https://api.openai.com/v1/chat/completions"
+OPENAI_URL = os.environ.get("OPENAI_URL", "https://api.openai.com/v1/chat/completions")   # CHANGE 8 Dec: Ollama = http://localhost:11434/v1/chat/completions
 LLM_MODEL = os.environ.get("OPENAI_MODEL", "gpt-4o-mini")   # fast, non-reasoning chat model
 HISTORY_TURNS = 5                                            # user + robot pairs sent as context
 GAZE_PYTHON = os.environ.get("GAZE_PYTHON", os.path.expanduser("~/step1_vision_venv/bin/python"))
@@ -62,6 +62,13 @@ GREETINGS = CFG["greetings"]                          # replaces the GREETINGS =
 KNOWN_GREETINGS = CFG["known_greetings"]              # replaces the KNOWN_GREETINGS = [ ... ] block
 VISITOR_LINE = CFG["visitor_line"]
 SURE_SCORE = NUM["sure_score"]
+COOLDOWN_S = NUM["cooldown_s"]
+last_end = {"id": None, "track": None, "t": -1e9}   # who ended the last conversation, and when (cool-down)
+
+
+def remember_end():
+    """Conversation ended: remember the partner, so the same person is not greeted again at once."""
+    last_end.update(id=(partner_info.get("info") or {}).get("id"), track=partner_info.get("track"), t=time.perf_counter())
 UNSURE_LOW = NUM["unsure_low"]
 YES_WORDS = tuple(CFG["yes_words"])
 NO_WORDS = tuple(CFG["no_words"])
@@ -75,8 +82,9 @@ def ask_llm(history):
     """Send the conversation to OpenAI and return the robot's answer."""
     body = json.dumps({
         "model": LLM_MODEL,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT + person_note["text"]}] + history[-2 * HISTORY_TURNS:],
-    }).encode()
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT + person_note["text"]
+                      + ("\n" + style()["llm"] if style().get("llm") else "")}] + history[-2 * HISTORY_TURNS:],
+                          }).encode()
     request = urllib.request.Request(OPENAI_URL, data=body, headers={
         "Content-Type": "application/json",
         "Authorization": f"Bearer {os.environ['OPENAI_API_KEY']}",
@@ -100,8 +108,12 @@ doa_log = collections.deque(maxlen=600)   # (time, ReSpeaker angle) for the last
 face_log = collections.deque(maxlen=600)  # (time, face angle in the camera) for the last 60 s, from gaze_trigger.py
 
 look_log = collections.deque(maxlen=600)  # (time, True = LOOK / False = AWAY or NOFACE), for "looking while speaking"
+faces_in_view = {"n": 0}            # how many faces people_gaze sees now (from its "IDS" line)
 DOA_CENTRE_DEG = 182.8             # calibrated 11 Nov 2026: camera angle = (182.8 - ReSpeaker angle) * 0.77
 DOA_SCALE = 0.77
+MIC_FILE = Path(__file__).resolve().parent / "mic_offset.json"   # written by --calibrate-mic
+if MIC_FILE.exists():
+    DOA_CENTRE_DEG = json.load(open(MIC_FILE))["centre_deg"]       # mic moved + calibrated: use the new centre
 MATCH_TOL_DEG = 15.0               # voice within 15 deg of the face = from that face (step2_voice_face_match.py)
 
 WEB_PORT = 8080                                   # open http://localhost:8080 (later: Pepper tablet shows the same page)
@@ -111,7 +123,9 @@ status = {"state": "WAITING", "looking": False, "face_ago": None,      # everyth
           "turns": [], "times": {}, "not_engaged": 0}
 
 controls = {"typed": None, "mute": False}        # set by the buttons on the web page
-
+MODE_TEXT = {"talk": "I want to talk with you.",            # tap on a card = the partner said this sentence
+             "play": "Let's play a game.",
+             "story": "Please tell me a story."}
 class WebHandler(http.server.BaseHTTPRequestHandler):
     def do_GET(self):
         # /status -> status as JSON, /camera.jpg -> latest image, anything else -> the page
@@ -119,6 +133,7 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
             if self.path == "/status":
                 now = time.perf_counter()
                 status["face_ago"] = round(now - last_face, 1) if last_face else None   # seconds since a face was seen
+                status["rating_open"] = status.get("rating") == "asked" and time.time() - status.get("rating_t", 0) < 120
                 status["look_ago"] = round(now - last_look, 1) if last_look else None   # seconds since a look
                 status["consent"], status["renew"] = partner_info.get("consent"), partner_info.get("renew")
                 p = status.get("person") or {}
@@ -126,6 +141,14 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                 body, kind = json.dumps(status).encode(), "application/json"
             elif self.path.startswith("/camera.jpg"):
                 body, kind = (WEB_DIR / "camera.jpg").read_bytes(), "image/jpeg"
+            
+            elif self.path.startswith("/design_img/"):          # photos of the visitor page
+                name = Path(self.path).name                     # file name only, no other folders
+                body = (WEB_DIR / "design_img" / name).read_bytes()
+                kind = "image/png" if name.endswith(".png") else "image/jpeg"
+
+            elif self.path.startswith("/visitor"):
+                body, kind = (WEB_DIR / "visitor.html").read_bytes(), "text/html"   # new style-A visitor page
             elif self.path.startswith("/dev"):
                 body, kind = (WEB_DIR / "dev.html").read_bytes(), "text/html"
             else:
@@ -165,7 +188,22 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                 controls["typed"] = "yes"                       # typing the right spelling = confirming it
         elif cmd == "forget":                                   # Forget-me button
             controls["typed"] = "forget me"
-
+        elif cmd == "mode" and value in MODE_TEXT:              # tap on Talk / Play / Story card
+            status["mode"] = value                              # page shows the mode screen
+            controls["typed"] = MODE_TEXT[value]                # like typing: no lip check, the one at the tablet is the partner
+            print(f"     tablet tap: mode = {value}", flush=True)
+        elif cmd == "home":                                     # Home button clears the mode:so back to the 3 cards
+            status["mode"] = None
+            print("     tablet tap: home", flush=True)
+        elif cmd == "agent":                                    # winning agent from the marketplace (ros_bridge)
+            status["agent"] = str(value)[:40]
+            print(f"     marketplace: winning agent = {status['agent']}", flush=True)
+        elif cmd == "market" and isinstance(value, list):       # MARKET VIEW: last 4 scenes + bids + winner (ros_bridge)
+            status["market"] = value[:4]                        # shown on /dev only
+        elif cmd == "rating" and value == "done":               # visitor submitted / skipped / closed the rating
+            status["rating"] = "done"                           # -> no 120 s wait, next greeting can come
+            last_end["t"] = time.perf_counter()                 # cool-down counts from the end of the rating
+            print("     rating done -> waiting for the next person", flush=True)
         status["mute"], status["not_engaged_s"] = controls["mute"], NOT_ENGAGED_S
         self.send_response(204)                                  # 204 = ok, nothing to send back
         self.end_headers()
@@ -212,6 +250,14 @@ def read_gaze_lines(gaze):
     for line in gaze.stdout:
         parts, now = line.split(), time.perf_counter()
         word = parts[0] if parts else ""                         # LOOK / AWAY / NOFACE / TRIGGER
+        if word == "IDS":
+            faces_in_view["n"] = len(parts) - 1      # one "ID:LOOK/AWAY" per face in view
+        if word == "UNLOCKED":
+            last_face = 0.0                    # people_gaze: partner's body gone 5 s -> chat_demo ends the chat now
+        if word in ("LIPS", "RELOCK"):
+            print("     vision:", line.strip(), flush=True)   # debug: lip decision per face ID / ID change
+        if word == "RELOCK" and len(parts) == 3 and partner_info["track"] == int(parts[1]):
+            partner_info["track"] = int(parts[2])                       # same person, tracker gave a new ID
         if word in ("LOOK", "AWAY"):
             last_face = now
             if len(parts) > 1:
@@ -252,8 +298,10 @@ def read_gaze_lines(gaze):
             renew_reply["date"] = None if parts[2] == "-" else parts[2]
             renew_reply["done"].set()
         if word == "LIPS" and "PARTNER" in parts:           # "LIPS 3:92 5:0 -> PARTNER 3": the confirmed partner's track
-            partner_info["track"] = int(parts[-1])
-        
+            new = int(parts[-1])
+            if partner_info["track"] is not None and new != partner_info["track"]:
+                partner_info["switched"] = new                # another person answered, not the greeted one
+            partner_info["track"] = new
         if word == "LIPSCORE":                                   # gaze_trigger's answer to ask_lips()
             lip_reply["pct"] = None if parts[1] == "none" else int(parts[1])
             lip_reply["done"].set()
@@ -307,11 +355,43 @@ def voice_from_partner(t_start, t_end):
     return close >= len(voice) / 2, round(sorted(voice)[len(voice) // 2], 1), round(face, 1)
 
 LIP_WAV = LOG_DIR / "lip_last.wav" # sentence audio for gaze_trigger's lip check
+LIP_MAX_S = 6.0                     # FIX C: lip check uses at most the last 6 s of a sentence (long ones gave "no data")
 lip_reply = {"pct": None, "done": threading.Event()}   # filled by read_gaze_lines when gaze_trigger answers LIPSCORE
 
+def calibrate_mic(mic, vad):
+    """Mic moved? Sit in the middle, look at the camera, say 3 sentences -> new centre in mic_offset.json."""
+    global DOA_CENTRE_DEG
+    print("\nMIC CALIBRATION: sit in the middle, look at the camera, say 3 sentences (one at a time) ...", flush=True)
+    centres = []
+    while len(centres) < 3:
+        audio, speech_end = record_sentence(mic, vad)
+        if audio is None:
+            return                                                   # mic stopped
+        if len(audio) == 0:
+            continue
+        t0 = speech_end - len(audio) / SAMPLE_RATE
+        doas = sorted(d for t, d in doa_log if t0 <= t <= speech_end)
+        faces = sorted(a for t, a in face_log if t0 <= t <= speech_end)
+        if len(doas) < 5 or not faces:
+            print("     no direction or face data - look at the camera and say it again", flush=True)
+            continue
+        d, face = doas[len(doas) // 2], faces[len(faces) // 2]
+        centres.append((d + face / DOA_SCALE) % 360)                 # voice angle = face angle at this centre
+        print(f"     sentence {len(centres)}: mic {d} deg, face {face:.1f} deg -> centre {centres[-1]:.1f}", flush=True)
+    centres.sort()
+    spread = centres[-1] - centres[0]
+    DOA_CENTRE_DEG = centres[1]                                      # middle of the 3
+    json.dump({"centre_deg": round(DOA_CENTRE_DEG, 1), "spread_deg": round(spread, 1),
+               "date": time.strftime("%Y-%m-%d %H:%M")}, open(MIC_FILE, "w"))
+    print(f"MIC CALIBRATION done: centre {DOA_CENTRE_DEG:.1f} deg (was 182.8), spread {spread:.1f} deg -> {MIC_FILE.name}", flush=True)
+    if spread > 20:
+        print("     WARNING: the 3 sentences disagree by > 20 deg (echo in the room?) - the direction check will be weak", flush=True)
 
 def ask_lips(gaze, audio, t_start, t_end):
     # save the sentence audio and ask gaze_trigger: "were the partner's lips speaking between t_start and t_end?"
+    if t_end - t_start > LIP_MAX_S:                       # FIX C: long sentence -> only its last 6 s
+        t_start = t_end - LIP_MAX_S
+        audio = audio[-int(LIP_MAX_S * SAMPLE_RATE):]
     with wave.open(str(LIP_WAV), "wb") as w:
         w.setnchannels(1); w.setsampwidth(2); w.setframerate(SAMPLE_RATE)
         w.writeframes((audio.clip(-1, 1) * 32767).astype("<i2").tobytes())
@@ -335,7 +415,8 @@ def start_gaze(device):
     # vision runs in its own venv: empty PYTHONPATH so the Jetson's ROS/system packages (old numpy, sympy) are not loaded;
     # YOLO_AUTOINSTALL=False: Ultralytics may not install packages by itself. chat_demo itself keeps the normal PYTHONPATH.
     env = {**os.environ, "PYTHONPATH": "", "YOLO_AUTOINSTALL": "False"}
-    gaze = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
+    gaze_err = open(LOG_DIR / "gaze_stderr.log", "w")            # vision errors / crashes land here (was thrown away)
+    gaze = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=gaze_err, text=True, env=env)
     threading.Thread(target=read_gaze_lines, args=(gaze,), daemon=True).start()   # daemon: stops when the demo stops
     return gaze
 
@@ -379,8 +460,6 @@ def greeting_for(info):
     if cand and cand[1]:
         return CFG["are_you"].format(name=cand[1]), "ask:" + cand[0]
     return random.choice(GREETINGS) + " " + VISITOR_LINE, "visitor"
-
-
 def set_person_note(kid, name):
     """Known partner: tell the LLM the name + memory. Visitor: nothing."""
     partner_info["kid"] = kid if name else None
@@ -401,7 +480,63 @@ def is_no(text):
     t = " " + re.sub(r"[^a-z' ]", " ", text.lower()) + " "
     return any(f" {w} " in t for w in NO_WORDS)
 
+def waiting_for_answer():
+    """True while the robot waits for a short answer: consent yes/no, name, spelling, renew, 'Are you X?'."""
+    pi = partner_info
+    return (pi.get("consent") in ("asked", "name", "confirm") or pi.get("renew") == "asked"
+            or str(pi.get("mode") or "").startswith("ask:"))
 
+MODE_WORDS = {"play": ("play", "game", "games", "quiz"),        # partner's words -> mode (same idea as YES_WORDS)
+              "story": ("story", "stories", "fairy tale"),
+              "talk": ("talk", "chat", "question", "questions")}
+
+def mode_from_text(text):
+    """'let's play' -> 'play' ... None if no mode word, two different modes, or a long sentence (normal chat)."""
+    t = " " + re.sub(r"[^a-z' ]", " ", text.lower()) + " "
+    if len(t.split()) > 8:
+        return None
+    found = [m for m, words in MODE_WORDS.items() if any(f" {w} " in t for w in words)]
+    return found[0] if len(found) == 1 else None
+
+#quiz;same game for everyone; only the style changes.
+def quiz_line(key):
+    """The winning agent's own words for this quiz step (default if it has none)."""
+    return style().get(key) or CFG["agent_styles"]["default"][key]
+
+def quiz_show(i, score):
+    """Put question i on the page and return it as a spoken sentence."""
+    q = CFG["quiz"][i]
+    status["quiz"] = {"i": i, "score": score, "total": len(CFG["quiz"]), "q": q["q"], "options": q["options"]}
+    return q["q"] + " " + ", ".join(q["options"][:-1]) + ", or " + q["options"][-1] + "?"
+
+def quiz_step(text):
+    """One step of the quiz: same steps for everyone, only the words change with the agent."""
+    quiz = status.get("quiz")
+    if quiz is None or mode_from_text(text) == "play":            # "let's play" = new quiz
+        return quiz_line("quiz_start") + " " + quiz_show(0, 0)
+    i, score = quiz["i"], quiz["score"]
+    q = CFG["quiz"][i]
+    heard = set(re.findall(r"[a-z0-9]+", text.lower()))
+    picked = [k for k, words in enumerate(q["words"]) if heard & set(words)]
+    if len(picked) != 1:                                          # no answer or two answers: ask again
+        return CFG["quiz_again"] + " " + quiz_show(i, score)
+    if picked[0] == q["right"]:
+        score += 1
+        said = quiz_line("quiz_right")
+    else:
+        said = quiz_line("quiz_wrong").format(answer=q["options"][q["right"]])
+    if i + 1 < len(CFG["quiz"]):
+        return said + " " + quiz_show(i + 1, score)
+    status.update(quiz=None, mode=None)                           # finished: back to the 3 cards
+    return said + " " + quiz_line("quiz_end").format(score=score, total=len(CFG["quiz"])) + " " + CFG["quiz_next"]
+    
+def valid_answer(text):
+    """Short-answer check for sound that came in with low lips: only a real answer counts."""
+    if status.get("mode") is None and not waiting_for_answer():
+        return mode_from_text(text) is not None
+    if partner_info.get("consent") == "name":
+        return extract_name(text) is not None
+    return is_yes(text) or is_no(text) or (partner_info.get("consent") == "confirm" and extract_name(text) is not None)
 NAME_RE = re.compile(r"(?:my name is|my name's|i am|i'm|call me|it's|it is|this is)\s+([a-z][a-z' -]{0,30})", re.I)
 
 
@@ -591,13 +726,16 @@ class AlwaysOnMic:
 
     def stop(self):
         stop_mic(self.proc)
+def style():
+    """Style card of the agent that won the marketplace auction (default before a winner / unknown agent)."""
+    cards = CFG.get("agent_styles", {})
+    return cards.get(status.get("agent") or "default", cards.get("default", {"llm": "", "speed": 1.0}))
 
 def robot_says(text, wav_path):
     # speak, unless muted on the web page (then the answer is only shown on screen)
     if controls["mute"]:
         return 0.0, time.perf_counter()
-    return speak(text, wav_path)
-
+    return speak(text, wav_path, style().get("speed"))      # voice speed from the winning agent's style card
 def main():
     global last_talk, NOT_ENGAGED_S        # main changes these shared values
 
@@ -609,6 +747,7 @@ def main():
     parser.add_argument("--lang-model", default=None, help="e.g. tiny: only detects the language, --model base.en writes the text")
 
     parser.add_argument("--gaze", action="store_true", help="start each conversation by looking at the camera")
+    parser.add_argument("--calibrate-mic", action="store_true", help="mic moved: say 3 sentences from the middle, saves mic_offset.json")
     parser.add_argument("--gaze-device", default="cpu", help="cpu (laptop) or 0 (Jetson GPU); L2CS wants 0, not cuda")
     parser.add_argument("--not-engaged-s", type=float, default=NOT_ENGAGED_S,
                         help="no look and no speech this long -> 'So...', same again -> unlock")
@@ -650,7 +789,8 @@ def main():
         threading.Thread(target=read_doa, daemon=True).start()   # sound direction, only with --gaze
     start_web()                                                  # live status page
     mic = None if args.text_input else AlwaysOnMic()             # mic on for the whole demo (like the camera)
-    
+    if args.gaze and args.calibrate_mic and mic is not None:
+        calibrate_mic(mic, vad)                                      # then the demo starts as normal
     history, turn, waiting = [], 0, args.gaze or bool(args.test_person)
     if args.test_person:
         saved_names.update({"K1": "Anna"})                 # test: one saved person
@@ -664,6 +804,13 @@ def main():
                 if args.gaze:
                     wait_for_look()
                 info = person_for_greeting() if args.gaze else test_person(args.test_person)
+                if status.get("rating") == "asked" and time.time() - status.get("rating_t", 0) < 120:
+                    print("     rating still open -> no new greeting yet", flush=True)
+                    continue                                          # still WAITING: the visitor is rating
+                if args.gaze and time.perf_counter() - last_end["t"] < COOLDOWN_S and (
+                      trigger_track["id"] == last_end["track"] or (info and info["id"] == last_end["id"])):
+                  print(f"     same person again within {COOLDOWN_S:.0f} s -> no new greeting", flush=True)
+                  continue
                 greeting, mode = greeting_for(info)      # known: by name / ask: "Are you X?" / visitor: random greeting
                 partner_info.update(track=trigger_track["id"], info=info, mode=mode)
                 no_again = mode == "visitor" and info is not None and info["id"] in declined_ids
@@ -680,7 +827,7 @@ def main():
                 status["person"] ={"id": info["id"] if info else None, "name": info["name"] if info else None, "mode": mode}
                 print(f"     person: {info} -> {mode}", flush=True)
                 print(f"robot: {greeting}\n", flush=True)
-                status.update(step2=None, voice_deg=None, face_deg=None, lips=None, turns=[], times={})   # new partner: clear the page
+                status.update(step2=None, voice_deg=None, face_deg=None, lips=None, turns=[], times={}, agent=None, rating=None, rating_t=None, mode=None)   # new partner: clear the page
                 told_english = False                       # new person: may need the English hint once
 
                 status["state"] = "SPEAKING"
@@ -717,14 +864,16 @@ def main():
 
                     reason = partner_gone()
                     if reason == "not engaged" and not asked:
-                        print(f"robot: {STILL_THERE}\n", flush=True)
+                        again = CFG["mode_again"] if status.get("mode") is None else STILL_THERE
+                        print(f"robot: {again}\n", flush=True)
                         status["state"] = "SPEAKING"
-                        robot_says(STILL_THERE, wav_path)
+                        robot_says(again, wav_path)
                         last_talk, asked = time.perf_counter(), True   # give them 30 s more
                         continue
                     print(f"robot: {GOODBYE}   [partner unlocked: {reason}]\n", flush=True)
                     status["state"] = "SPEAKING"
                     robot_says(GOODBYE, wav_path)
+                    remember_end()                                         # cool-down: no new greeting of this person at once
                     if gaze:
                         gaze.stdin.write("UNLOCK\n"); gaze.stdin.flush()   # people_gaze frees the partner's ID
                     save_memory(list(history), args.no_llm)               # C7: memory for a saved partner (background)
@@ -743,10 +892,16 @@ def main():
                     status["lips"] = lips
                     print(f"     Lips: {lips if lips is not None else 'no data'} % speaking  "
                           f"(sentence {len(audio) / SAMPLE_RATE:.1f} s, lip wait {time.perf_counter() - t_lip:.2f} s)", flush=True)
-                    # rule B: the lips decide; only without lip data does the sound direction (Step 2) decide
+
                     partner = (lips >= LIP_MIN_PCT) if lips is not None else (ok is not False)
-                    if not partner:
-                        print("     -> ignored (not the partner), no Whisper\n", flush=True)
+                    # rule B (6 Dec short-word test: 10/20 -> 16/20): waiting for a short answer, one person
+                    # in view, voice from the partner's direction -> Whisper anyway, but only a real answer counts
+                    answer_only = (not partner and (waiting_for_answer() or status.get("mode") is None)
+                                   and faces_in_view["n"] <= 1 and ok is True)
+                    if answer_only:
+                        print("     -> lips low, but answer wait + voice direction match: Whisper (answers only)", flush=True)
+                    if not partner and not answer_only:
+                        print("     -> ignored (lips not moving enough), no Whisper\n", flush=True)
                         status["turns"] = (status["turns"] + [["ignored", "(not transcribed)"]])[-10:]   # page shows it grey
                         continue                          # no answer, and it does not count as the partner talking
 
@@ -792,12 +947,39 @@ def main():
                 status["times"] = {"whisper": round(whisper_s, 2)}   # show Whisper time for every sentence, also ignored ones
 
                 print(f"you: {user_text or '(nothing)'}")
-
+                if args.gaze and answer_only and user_text and not valid_answer(user_text):
+                    print("     -> not a valid answer (lips were low): ignored, ask again\n", flush=True)
+                    again = CFG["name_again"] if partner_info.get("consent") == "name" else CFG["yes_or_no"]
+                    status["state"] = "SPEAKING"
+                    robot_says(again, wav_path)
+                    continue
             if not user_text:
             
                 continue
             asked, last_talk = False, time.perf_counter()   # the person spoke -> engaged again
-
+            switched = partner_info.pop("switched", None)
+            if switched is not None:                              # step 3: greeted person != locked person
+                info = who.get(switched)
+                greeting, pmode = greeting_for(info)
+                if pmode == "known" and not is_live(switched):
+                    pmode = "unverified"
+                    partner_info["pending"] = (info["id"], info["name"])
+                partner_info.update(info=info, mode=pmode, tries=0, name=None,
+                                    consent="done" if pmode in ("known", "unverified") else None)
+                set_person_note(info["id"], info["name"]) if pmode == "known" else set_person_note(None, None)
+                status["person"] = {"id": info["id"] if info else None, "name": info["name"] if info else None, "mode": pmode}
+                status["mode"] = None
+                print(f"     other person answered (track {switched}): {info} -> {pmode}", flush=True)
+                if mode_from_text(user_text) is None:             # no mode word -> intro + mode question first
+                    say_reply(greeting, user_text, wav_path)
+                    continue
+            new_mode = mode_from_text(user_text)                  # "let's play" -> play (same as tapping the card)
+            if new_mode and new_mode != status.get("mode"):
+                status["mode"] = new_mode
+                print(f"     voice: mode = {new_mode}", flush=True)
+            elif status.get("mode") is None and not waiting_for_answer():
+                status["mode"] = "talk"                           # first real sentence without a mode word = Talk (default)
+                print("     voice: no mode word -> mode = talk (default)", flush=True)
             late_hello = None                              # Person ID came after the greeting: catch up now
             if partner_info["info"] is None and partner_info["track"] is not None and who.get(partner_info["track"]):
                 late = who[partner_info["track"]]
@@ -817,7 +999,7 @@ def main():
                     partner_info["mode"] = "known"
                     partner_info["consent"] = "done"
                     set_person_note(kid, name)
-                    reply = CFG["are_you_yes"].format(name=name)
+                    reply = CFG["are_you_yes"].format(name=name) + " " + CFG["known_modes"]
                 else:
                     partner_info["mode"] = "visitor"
                     set_person_note(None, None)
@@ -832,6 +1014,10 @@ def main():
             
             if is_stop(user_text):
                 print("Stop phrase heard. Bye.")
+                status.update(rating="asked", rating_t=time.time())    # same end as "goodbye": rating pop-up
+                remember_end()                                    # cool-down: no new greeting of this person at once
+                if gaze:
+                    gaze.stdin.write("UNLOCK\n"); gaze.stdin.flush()       # people_gaze frees the partner's ID
                 save_memory(list(history), args.no_llm)           # C7: memory for a saved partner (background)
                 if not args.gaze:
                     break
@@ -881,7 +1067,9 @@ def main():
             if partner_info["consent"] in ("asked", "name", "confirm"):   # consent dialogue running: no LLM
                 say_reply(consent_step(user_text, gaze), user_text, wav_path)
                 continue  
-
+            if status.get("mode") == "play" and not re.search(r"\b(bye|goodbye)\b", user_text.lower()):
+                say_reply(quiz_step(user_text), user_text, wav_path)
+                continue
             turn += 1
             t = time.perf_counter()
             filler = None if controls["mute"] else subprocess.Popen(
@@ -941,7 +1129,9 @@ def main():
                 partner_info.update(consent="asked", tries=0)              # ask once per conversation
                 say_reply(CFG["consent_ask"], None, wav_path)
             if end_chat:                          # goodbye said -> unlock, wait for the next look
+                status.update(rating="asked", rating_t=time.time())    # step D-light: show "Rate this conversation"
                 print("     [partner unlocked: goodbye]\n", flush=True)
+                remember_end()                                    # cool-down: no new greeting of this person at once
                 if gaze:
                     gaze.stdin.write("UNLOCK\n"); gaze.stdin.flush()       # people_gaze frees the partner's ID
                 save_memory(list(history), args.no_llm)           # C7: memory for a saved partner (background)

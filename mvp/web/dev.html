@@ -22,6 +22,15 @@
   .ctl button { font-size: 16px; padding: 6px 14px; border: 0; border-radius: 6px; background: #2f6fd6; color: white; cursor: pointer; }
   .ctl button.off { background: #888; }
   #msg   { color: #2e9d4a; font-size: 14px; margin-top: 8px; }
+  /* MARKET VIEW: last 4 marketplace scenes */
+  #market { margin: 12px 24px; }
+  #mk-list { display: flex; gap: 12px; margin-top: 8px; }
+  .mk    { flex: 1; min-width: 0; background: #f7f8fa; border-radius: 10px; padding: 8px 12px; font-size: 15px; }
+  .mk.new { background: #eef4ff; box-shadow: 0 0 0 2px #2f6fd6; }
+  .mk .t { font-weight: bold; font-size: 16px; }
+  .mk table { width: 100%; border-collapse: collapse; margin-top: 4px; }
+  .mk td, .mk th { text-align: left; padding: 2px 4px; border-bottom: 1px solid #e2e5ea; font-size: 14px; }
+  .mk tr.win td { background: #e3f1e7; font-weight: bold; }
   /* Person ID (G2): avatar + name, consent question, name spelling, forget me */
   #who   { display: flex; align-items: center; gap: 12px; margin-top: 6px; }
   #who .name { font-size: 24px; font-weight: bold; }
@@ -113,6 +122,11 @@
   </div>
 </div>
 <div class="row" id="times"></div>
+
+<div class="card" id="market">
+  <div class="label">Marketplace – last 4 scenes (newest left): what we sent, every agent's bid, the winner. Score = distance to the scene, smallest wins</div>
+  <div id="mk-list"><div class="mk">No scene yet: starts after the partner's first accepted sentence (bridge running?)</div></div>
+</div>
 
 <div class="card" id="flowcard">
   <div class="label">Decision flow – why did the robot decide? (new sentence / greeting: watch it move block by block)</div>
@@ -238,6 +252,7 @@ function update() {
     next.src = "/camera.jpg?t=" + new Date().getTime();
 
     flowUpdate(s);                 // decision flow at the bottom
+    marketUpdate(s.market);        // MARKET VIEW
   };
   req.onerror = function () {
     document.getElementById("state").textContent = "chat_demo not running";
@@ -372,6 +387,35 @@ function flowUpdate(s) {
   if (path && fl.busy) { fl.next = {path: path, b: b, title: title}; }   // keep the newest event for after the current one
   else if (path) { flPlay(path, b, title); }
   if (!fl.busy) { FL_IDS.forEach(function (k) { flPaint(k, b[k], false); }); }   // between events: plain current values
+}
+
+// MARKET VIEW: one box per scene - partner, raw values, scene sent, bids sorted by distance, winner green
+var mkLast = "";
+function esc(x) { return String(x).replace(/[&<>"]/g, function (c) { return {"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;"}[c]; }); }
+function kv(o) { var a = []; for (var k in (o || {})) { a.push(esc(k) + " " + esc(o[k])); } return a.join(", "); }
+function marketUpdate(list) {
+  if (!list || !list.length) { return; }
+  var key = JSON.stringify(list);
+  if (key === mkLast) { return; }          // repaint only when something changed
+  mkLast = key;
+  var html = "";
+  list.forEach(function (m, i) {
+    var names = Object.keys(m.scene || {});
+    var rows = "<tr><th>Agent</th>" + names.map(function (n) { return "<th>" + esc(n) + "</th>"; }).join("") + "<th>Distance</th></tr>";
+    (m.bids || []).forEach(function (b) {
+      rows += "<tr" + (b.agent === m.winner ? " class=\"win\"" : "") + "><td>" + esc(b.agent) + (b.agent === m.winner ? " (winner)" : "") + "</td>"
+            + names.map(function (n) { return "<td>" + esc((b.values || {})[n]) + "</td>"; }).join("")
+            + "<td>" + esc(b.distance) + "</td></tr>";
+    });
+    if (!(m.bids || []).length) { rows += "<tr><td colspan=\"" + (names.length + 2) + "\">waiting for bids ...</td></tr>"; }
+    html += "<div class=\"mk" + (i === 0 ? " new" : "") + "\">"
+          + "<div class=\"t\">" + esc(m.time) + " · scene " + esc(m.scene_id) + " · " + esc(m.partner) + "</div>"
+          + "<div>Measured: " + kv(m.raw) + "</div>"
+          + "<div>Sent: " + kv(m.scene) + "</div>"
+          + "<table>" + rows + "</table>"
+          + "<div>Winner: <b>" + esc(m.winner || "waiting ...") + "</b></div></div>";
+  });
+  fel("mk-list").innerHTML = html;
 }
 
 setInterval(update, 300);   // 3 times per second
