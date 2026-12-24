@@ -151,8 +151,10 @@ class WebHandler(http.server.BaseHTTPRequestHandler):
                 body, kind = (WEB_DIR / "visitor.html").read_bytes(), "text/html"   # new style-A visitor page
             elif self.path.startswith("/dev"):
                 body, kind = (WEB_DIR / "dev.html").read_bytes(), "text/html"
+            elif self.path.startswith("/old"):
+                body, kind = (WEB_DIR / "index.html").read_bytes(), "text/html"   # old page, kept for comparison
             else:
-                body, kind = (WEB_DIR / "index.html").read_bytes(), "text/html"
+                body, kind = (WEB_DIR / "visitor.html").read_bytes(), "text/html"  # new visitor page = default
         except FileNotFoundError:
             self.send_error(404)                  # e.g. no camera image yet
             return

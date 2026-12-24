@@ -318,7 +318,7 @@ if (!(window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matche
   var n = 0; setInterval(function () { n++; el("stage").classList.toggle("tick", n % 2 === 0); el("stage").classList.toggle("blink", n % 15 === 0); }, 280);
 }
 /* ================= LIVE: /status in, /cmd out  (open /visitor?mock for the fake data) ================= */
-if (location.pathname.indexOf("/visitor") === 0 && location.search !== "?mock") {
+if ((location.pathname === "/" || location.pathname.indexOf("/visitor") === 0) && location.search !== "?mock") {
   panelOn = false;
   el("show").style.visibility = "hidden";
   var tapPop = "", rateClosed = false, poster0 = posterHtml, pop0 = popHtml;
@@ -402,6 +402,18 @@ if (location.pathname.indexOf("/visitor") === 0 && location.search !== "?mock") 
     req.onerror = function () { S.st = "connecting"; draw(); };
     req.send();
   };
+  // hidden: 3 taps at the top middle within 2 s -> old page; key "d" -> developer screen
+  var taps = [];
+  document.addEventListener("click", function (e) {
+    var x = e.clientX / window.innerWidth, y = e.clientY / window.innerHeight, now = new Date().getTime();
+    if (y > 0.15 || x < 0.35 || x > 0.65) { taps = []; return; }
+    taps.push(now);
+    while (now - taps[0] > 2000) { taps.shift(); }
+    if (taps.length >= 3) { location.href = "/old"; }
+  });
+  document.addEventListener("keydown", function (e) {
+    if (e.key === "d" && e.target.tagName !== "INPUT") { location.href = "/dev"; }
+  });
   setInterval(poll, 300);
   poll();
 }
